@@ -121,7 +121,7 @@
   /** Vergleichsanzeige: je Rang eine Zeile mit den ersten Namen (max. maxNames) und der Zahl der übrigen.
    *  Verhindert endlos lange Seiten, wenn sich viele Einträge einen Rang teilen. */
   function solutionGroups(list, target, n, maxNames) {
-    n = n || 2; maxNames = maxNames || 5;
+    n = n || 2; maxNames = maxNames || 5;      // Infinity = alle Namen
     const ranks = [...new Set(list.entries.map(e => e[2]))].sort((a, b) => a - b);
     const i = ranks.indexOf(target);
     const keep = ranks.slice(Math.max(0, i - n), i + n + 1);

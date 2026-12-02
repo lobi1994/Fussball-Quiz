@@ -261,4 +261,13 @@ t("Echte Daten: Vergleichsanzeige bleibt kurz (höchstens 5 Namen je Rang, 5 Rä
   }
 });
 
+t("Vergleichsanzeige: mit unbegrenzter Namenszahl erscheinen alle Namen eines Rangs", () => {
+  const entries = [["A", 9, 1]];
+  for (let i = 0; i < 120; i++) entries.push(["T" + i, 3, 2]);
+  const g = G.solutionGroups({ entries }, 2, 1, Infinity);
+  const hit = g.find(x => x.hit);
+  assert.strictEqual(hit.names.length, 120);
+  assert.strictEqual(hit.more, 0);
+});
+
 console.log(`\n${n} Tests bestanden`);

@@ -241,7 +241,7 @@
     const r = S.round;
     const res = G.resolveRound(r.list, r.target, r.guesses);
     const unit = UNIT[r.meta.unit] || "";
-    const sol = G.solutionGroups(r.list, r.target, 2, 5);
+    const sol = G.solutionGroups(r.list, r.target, 2, Infinity);   // alle Namen eines Rangs anzeigen (fester Knopf unten genügt)
     let over, note = "";
     if (S.mode === "leben") {
       S.lives = G.applyLosses(S.lives, res.losers);
