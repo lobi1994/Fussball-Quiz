@@ -1,0 +1,129 @@
+<!doctype html>
+<html lang="de">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="robots" content="noindex, nofollow">
+  <title>Fragenübersicht (intern)</title>
+  <link rel="stylesheet" href="style.css">
+  <style>
+    main { max-width: 900px; }
+    select, input[type=search] { font: inherit; font-size: 16px; padding: 9px 10px; border-radius: 10px;
+      border: 1px solid var(--line); background: #0c1510; color: var(--text); }
+    .filters { display: flex; flex-wrap: wrap; gap: 8px; margin: 10px 0; }
+    .q { cursor: pointer; }
+    .q:hover td { background: #1b2c22; }
+    td.n { color: var(--muted); width: 2.4em; }
+    .detail td { background: #14231a; }
+    .tag { font-size: .72rem; font-weight: 700; padding: 2px 8px; border-radius: 6px; background: var(--line); }
+    .tag.sp { background: #7c3aed; } .tag.ve { background: #0ea5e9; color: #021a26; } .tag.na { background: #f59e0b; color: #2a1800; }
+    @media (max-width: 520px) {
+      #t th:nth-child(1), #t td:nth-child(1), #t th:nth-child(6), #t td:nth-child(6) { display: none; }
+    }
+    .off td { opacity: .45; }
+    .off td.sw { opacity: 1; }
+    td.sw { width: 3.2em; }
+    input[type=checkbox] { width: 22px; height: 22px; accent-color: var(--accent); }
+    .bar { display: flex; flex-wrap: wrap; gap: 8px; margin: 8px 0; align-items: center; }
+    .bar button { min-height: 40px; padding: 0 14px; border-radius: 10px; border: 1px solid var(--line);
+      background: transparent; color: var(--text); font: inherit; }
+    .bar button.primary { background: var(--accent); color: var(--accent-text); border-color: var(--accent); font-weight: 600; }
+    .dirty { color: var(--warn); }
+    ol.top { margin: 6px 0 0; padding-left: 0; list-style: none; columns: 2; font-size: .92rem; }
+  </style>
+</head>
+<body>
+<main>
+  <h1>Fragenübersicht</h1>
+  <p class="muted">Interne Prüfansicht. Nicht in der App verlinkt. <strong>Noch ohne Zugriffsschutz</strong>, der kommt später.</p>
+  <div class="filters">
+    <input type="search" id="s" placeholder="Suchen …" aria-label="Suchen">
+    <select id="f-subject" aria-label="Gegenstand"><option value="">Alle Gegenstände</option><option>Spieler</option><option>Verein</option><option>Nation</option></select>
+    <select id="f-comp" aria-label="Wettbewerb"><option value="">Alle Wettbewerbe</option></select>
+    <select id="f-diff" aria-label="Schwierigkeit"><option value="">Alle Stufen</option><option>1</option><option>2</option><option>3</option></select>
+  </div>
+  <div class="bar">
+    <button id="all-on">Gefilterte: alle an</button>
+    <button id="all-off">Gefilterte: alle aus</button>
+    <button id="export" class="primary">disabled.json herunterladen</button>
+    <button id="reset">Auf veröffentlichten Stand</button>
+  </div>
+  <p class="muted" id="count"></p>
+  <p class="muted" id="state"></p>
+  <table id="t"><thead><tr><th>An</th><th>Frage</th><th>Gegenstand</th><th>Wettb.</th><th>Stufe</th><th>Einträge</th></tr></thead><tbody></tbody></table>
+</main>
+<script>
+(async () => {
+  let idx;
+  try { idx = await (await fetch("data/index.json")).json(); }
+  catch (e) {
+    document.getElementById("count").innerHTML = '<strong style="color:var(--bad)">Die Fragen konnten nicht geladen werden.</strong> ' +
+      'Die Seite muss über einen Webserver geöffnet werden, z. B. <code>http://localhost:8765/fragen.html</code>, ' +
+      'nicht als Datei oder eingebettete Vorschau.';
+    return;
+  }
+  const server = await fetch("disabled.json", { cache: "no-store" }).then(r => r.ok ? r.json() : []).catch(() => []);
+  const KEY = "rq-disabled";
+  let local = null;
+  try { local = JSON.parse(localStorage.getItem(KEY)); } catch (e) { /* ignorieren */ }
+  let off = new Set(Array.isArray(local) ? local : server);
+  const cache = {};
+  const $ = s => document.querySelector(s);
+  const esc = s => String(s).replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+  const cls = { Spieler: "sp", Verein: "ve", Nation: "na" };
+  [...new Set(idx.map(l => l.competition))].forEach(c => $("#f-comp").insertAdjacentHTML("beforeend", `<option>${esc(c)}</option>`));
+
+  const save = () => { localStorage.setItem(KEY, JSON.stringify([...off].sort())); };
+  const same = (a, b) => a.size === b.size && [...a].every(x => b.has(x));
+  let shown = [];
+
+  function render() {
+    const s = $("#s").value.toLowerCase(), su = $("#f-subject").value, co = $("#f-comp").value, di = $("#f-diff").value;
+    shown = idx.filter(l => (!su || l.subject === su) && (!co || l.competition === co) && (!di || String(l.difficulty) === di)
+      && (!s || (l.question + " " + l.id).toLowerCase().includes(s)));
+    $("#count").textContent = `${shown.length} von ${idx.length} Fragen angezeigt`;
+    $("#t tbody").innerHTML = shown.map(l => `
+      <tr class="q ${off.has(l.id) ? "off" : ""}" data-id="${l.id}">
+        <td class="sw"><input type="checkbox" data-sw="${l.id}" ${off.has(l.id) ? "" : "checked"} aria-label="Frage aktiv"></td>
+        <td>${esc(l.question)}</td>
+        <td><span class="tag ${cls[l.subject]}">${esc(l.subject)}</span></td><td>${esc(l.competition)}</td>
+        <td>${l.difficulty}</td><td>${l.length}</td></tr>`).join("");
+    document.querySelectorAll("tr.q").forEach(tr => tr.onclick = ev => { if (ev.target.type !== "checkbox") toggle(tr); });
+    document.querySelectorAll("input[data-sw]").forEach(cb => cb.onchange = () => {
+      cb.checked ? off.delete(cb.dataset.sw) : off.add(cb.dataset.sw); save(); render();
+    });
+    const active = idx.length - off.size, dirty = !same(off, new Set(server));
+    $("#state").innerHTML = `<strong>${active} von ${idx.length} Fragen aktiv.</strong> ` +
+      (dirty ? `<span class="dirty">Auf diesem Gerät geändert, noch nicht für alle veröffentlicht: „disabled.json herunterladen“ und in <code>app/</code> ersetzen.</span>`
+             : "Entspricht dem veröffentlichten Stand.");
+  }
+
+  async function toggle(tr) {
+    const next = tr.nextElementSibling;
+    if (next && next.classList.contains("detail")) { next.remove(); return; }
+    const id = tr.dataset.id, m = idx.find(l => l.id === id);
+    if (!cache[id]) cache[id] = await (await fetch(`data/${id}.json`)).json();
+    const top = cache[id].entries.slice(0, 10);
+    tr.insertAdjacentHTML("afterend", `<tr class="detail"><td></td><td colspan="5">
+      <div><strong>Aufgabe:</strong> ${esc(m.ask)}</div>
+      <div><strong>Wertung:</strong> ${esc(m.note)}</div>
+      <div><strong>Zeitraum:</strong> ${esc(m.period)} · <strong>Quelle:</strong> ${esc(m.source)} · <strong>ID:</strong> ${esc(m.id)}</div>
+      <div class="muted" style="margin-top:6px">Top 10 (Platz · Name · Wert)</div>
+      <ol class="top">${top.map(e => `<li>${e[2]}. ${esc(e[0])} · ${e[1]}</li>`).join("")}</ol>
+    </td></tr>`);
+  }
+
+  const setAll = on => { shown.forEach(l => on ? off.delete(l.id) : off.add(l.id)); save(); render(); };
+  $("#all-on").onclick = () => setAll(true);
+  $("#all-off").onclick = () => setAll(false);
+  $("#reset").onclick = () => { localStorage.removeItem(KEY); off = new Set(server); render(); };
+  $("#export").onclick = () => {
+    const blob = new Blob([JSON.stringify([...off].sort(), null, 1) + "\n"], { type: "application/json" });
+    const a = document.createElement("a"); a.href = URL.createObjectURL(blob); a.download = "disabled.json"; a.click();
+  };
+  ["#s", "#f-subject", "#f-comp", "#f-diff"].forEach(id => $(id).addEventListener("input", render));
+  render();
+})();
+</script>
+</body>
+</html>

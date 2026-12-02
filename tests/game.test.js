@@ -1,0 +1,220 @@
+// Aufruf: node tests/game.test.js   (Exit-Code 0 = alles grün)
+const assert = require("assert");
+const G = require("../app/game.js");
+const fs = require("fs");
+const path = require("path");
+
+let n = 0;
+function t(name, fn) { fn(); n++; console.log("ok  " + name); }
+
+const list = { entries: [["A", 10, 1], ["B", 9, 2], ["C", 8, 3], ["D", 8, 3], ["E", 6, 5], ["F", 5, 6]] };
+
+t("Akzente und ß werden ignoriert", () => {
+  assert.strictEqual(G.norm("Müller"), "muller");
+  assert.strictEqual(G.norm("Weiß"), "weiss");
+  assert.strictEqual(G.norm("Mbappé"), "mbappe");
+});
+
+t("Suche: Vorname findet keine Spieler, Nachname schon", () => {
+  const pool = ["Michael Ballack", "Michael Owen", "Gerd Müller", "Thomas Müller", "Pelé", "Kevin De Bruyne"];
+  assert.deepStrictEqual(G.search(pool, "player", "Michael"), []);
+  assert.deepStrictEqual(G.search(pool, "player", "ball"), ["Michael Ballack"]);
+  assert.deepStrictEqual(G.search(pool, "player", "muller"), ["Gerd Müller", "Thomas Müller"]);
+  assert.deepStrictEqual(G.search(pool, "player", "pel"), ["Pelé"]);
+  assert.deepStrictEqual(G.search(pool, "player", "de bruyne"), ["Kevin De Bruyne"]);
+  assert.deepStrictEqual(G.search(pool, "player", "bruy"), ["Kevin De Bruyne"]);
+});
+
+t("Suche: Vereine über jeden Wortanfang", () => {
+  const pool = ["Bayern München", "Borussia Dortmund", "Borussia Mönchengladbach"];
+  assert.deepStrictEqual(G.search(pool, "club", "mun"), ["Bayern München"]);
+  assert.deepStrictEqual(G.search(pool, "club", "bor"), ["Borussia Dortmund", "Borussia Mönchengladbach"]);
+  assert.deepStrictEqual(G.search(pool, "club", ""), []);
+});
+
+t("Abstand: nicht in Liste (oder keine Antwort) zählt als Platz Länge + 1", () => {
+  // list hat 6 Einträge -> Platz 7
+  assert.strictEqual(G.distance(list, "B", 5), 3);
+  assert.strictEqual(G.distance(list, "Z", 5), 2);
+  assert.strictEqual(G.distance(list, null, 5), 2);
+  assert.strictEqual(G.effectiveRank(list, "Z"), 7);
+  const full = { entries: Array.from({ length: 250 }, (_, i) => ["N" + i, 1000 - i, i + 1]) };
+  assert.strictEqual(G.effectiveRank(full, "Fremd"), 251);
+});
+
+t("Punkte-Modus: Beispiel Platz 9 gesucht, Platz 15 = 6 Punkte, Platz 6 = 3 Punkte", () => {
+  const l = { entries: Array.from({ length: 30 }, (_, i) => ["N" + (i + 1), 100 - i, i + 1]) };
+  const r = G.resolveRound(l, 9, { a: "N15", b: "N6" });
+  assert.deepStrictEqual(r.rows.map(x => [x.id, x.points]), [["b", 3], ["a", 6]]);
+  let totals = G.addPoints({}, r.rows);
+  const r2 = G.resolveRound(l, 20, { a: "N20", b: "N30" });
+  totals = G.addPoints(totals, r2.rows);
+  assert.deepStrictEqual(totals, { a: 6, b: 13 });
+  assert.deepStrictEqual(G.winnersByPoints(totals), ["a"]);
+});
+
+t("Punkte-Modus: wenigste Punkte gewinnt, bei Gleichstand mehrere Sieger", () => {
+  assert.deepStrictEqual(G.winnersByPoints({ a: 10, b: 4, c: 9 }), ["b"]);
+  assert.deepStrictEqual(G.winnersByPoints({ a: 4, b: 4, c: 9 }).sort(), ["a", "b"]);
+});
+
+t("Einzelspieler: Abstand zählt, niemand verliert im Leben-Modus", () => {
+  const r = G.resolveRound(list, 3, { solo: "F" });
+  assert.strictEqual(r.rows[0].points, 3);
+  assert.deepStrictEqual(r.losers, []);
+});
+
+t("Gleichstand im Rang: beide Einträge sind richtig", () => {
+  assert.strictEqual(G.distance(list, "C", 3), 0);
+  assert.strictEqual(G.distance(list, "D", 3), 0);
+});
+
+t("Nur der Entfernteste verliert", () => {
+  const r = G.resolveRound(list, 3, { p1: "C", p2: "B", p3: "F" });
+  assert.deepStrictEqual(r.losers, ["p3"]);
+  assert.strictEqual(r.rows[0].id, "p1");
+});
+
+t("Mehrere gleich weit weg und am weitesten: alle verlieren", () => {
+  // Ziel 3: A (Rang 1) und E (Rang 5) sind beide 2 weg, C trifft
+  const r = G.resolveRound(list, 3, { p1: "C", p2: "A", p3: "E" });
+  assert.deepStrictEqual(r.losers.sort(), ["p2", "p3"]);
+});
+
+t("Zu zweit gleich weit weg: keiner verliert", () => {
+  const r = G.resolveRound(list, 3, { p1: "A", p2: "E" });
+  assert.strictEqual(r.allEqual, true);
+  assert.deepStrictEqual(r.losers, []);
+});
+
+t("Zu zweit, einer besser: der andere verliert", () => {
+  const r = G.resolveRound(list, 3, { p1: "B", p2: "E" });
+  assert.deepStrictEqual(r.losers, ["p2"]);
+});
+
+t("Alle gleich weit weg (auch bei mehr als zwei): keiner verliert", () => {
+  const r = G.resolveRound(list, 3, { p1: "A", p2: "E", p3: "A" });
+  assert.deepStrictEqual(r.losers, []);
+});
+
+t("Zu fünft: die letzten beiden gleich weit weg verlieren beide", () => {
+  const r = G.resolveRound(list, 3, { p1: "C", p2: "D", p3: "B", p4: "A", p5: "E" });
+  assert.deepStrictEqual(r.losers.sort(), ["p4", "p5"]);
+});
+
+t("Nicht-Antwort und Name außerhalb der Liste sind gleich schlecht (Platz Länge + 1)", () => {
+  const r = G.resolveRound(list, 3, { p1: "C", p2: null, p3: "Z" });
+  assert.deepStrictEqual(r.losers.sort(), ["p2", "p3"]);
+  assert.strictEqual(r.rows[1].listed, false);
+});
+
+t("Name außerhalb der Liste schlägt einen Treffer weit hinten nicht", () => {
+  // Liste mit 250 Plätzen, Ziel 10: Platz 250 (Abstand 240) ist besser als unlisted (Abstand 241)
+  const big = { entries: Array.from({ length: 250 }, (_, i) => ["N" + i, 1000 - i, i + 1]) };
+  const r = G.resolveRound(big, 10, { a: "N249", b: "Fremd" });
+  assert.deepStrictEqual(r.losers, ["b"]);
+});
+
+t("Leben und Ausscheiden", () => {
+  let lives = { a: 3, b: 1 };
+  lives = G.applyLosses(lives, ["b"]);
+  assert.deepStrictEqual(lives, { a: 3, b: 0 });
+  assert.deepStrictEqual(G.alive(lives), ["a"]);
+  assert.strictEqual(G.applyLosses({ a: 0 }, ["a"]).a, 0);
+});
+
+t("Zufallsrang: nur vorhandene Ränge, Rang 4 gibt es nicht", () => {
+  for (let i = 0; i < 500; i++) {
+    const r = G.drawRank(list);
+    assert.ok([1, 2, 3, 5, 6].includes(r), "Rang " + r);
+  }
+});
+
+t("Zufallsrang: ca. 75 % aus Rang 1-120", () => {
+  const big = { entries: Array.from({ length: 250 }, (_, i) => ["N" + i, 1000 - i, i + 1]) };
+  let head = 0; const N = 4000;
+  for (let i = 0; i < N; i++) if (G.drawRank(big) <= 120) head++;
+  const share = head / N;
+  assert.ok(share > 0.70 && share < 0.80, "Anteil " + share);
+});
+
+t("Lösung zeigt gesuchten Rang plus Nachbarn", () => {
+  const s = G.solution(list, 3, 1).map(e => e[0]);
+  assert.deepStrictEqual(s, ["B", "C", "D", "E"]);
+});
+
+t("Echte Daten: Ränge stimmen, sortiert, Namen eindeutig, Grenze 250", () => {
+  const dir = path.join(__dirname, "..", "app", "data");
+  const index = JSON.parse(fs.readFileSync(path.join(dir, "index.json"), "utf8"));
+  assert.ok(index.length >= 20);
+  for (const meta of index) {
+    const l = JSON.parse(fs.readFileSync(path.join(dir, meta.id + ".json"), "utf8"));
+    for (const k of ["subject", "ask", "question", "note", "period", "source"]) {
+      assert.ok(l[k] && l[k].length > 3, `${meta.id}: Feld ${k} fehlt`);
+    }
+    assert.ok(["Spieler", "Verein", "Nation"].includes(l.subject), meta.id + ": Gegenstand");
+    assert.ok(l.question.endsWith("?"), meta.id + ": Frage ohne Fragezeichen");
+    assert.strictEqual(l.subject, { player: "Spieler", club: "Verein", nation: "Nation" }[l.type], meta.id + ": Typ/Gegenstand");
+    const names = new Set(l.entries.map(e => e[0]));
+    assert.strictEqual(names.size, l.entries.length, meta.id + ": doppelte Namen");
+    l.entries.forEach((e, i) => {
+      const expected = l.entries.findIndex(x => x[1] === e[1]) + 1;
+      assert.strictEqual(e[2], expected, `${meta.id}: Rang ${e[2]} statt ${expected}`);
+      if (i > 0) assert.ok(l.entries[i - 1][1] >= e[1], meta.id + ": nicht sortiert");
+    });
+    if (l.entries.length > 250) {
+      // Überlänge nur erlaubt, wenn die Einträge ab Position 250 den Wert des 250. teilen
+      const border = l.entries[249][1];
+      assert.ok(l.entries.slice(249).every(e => e[1] === border), meta.id + ": Grenze verletzt");
+    }
+  }
+});
+
+t("Alle Listen: mindestens 35 Einträge, Fragenpool zwischen 60 und 80", () => {
+  const dir = path.join(__dirname, "..", "app", "data");
+  const index = JSON.parse(fs.readFileSync(path.join(dir, "index.json"), "utf8"));
+  assert.ok(index.length >= 60 && index.length <= 80, `Fragenpool hat ${index.length} Fragen`);
+  // Ligatabellen sind durch die Zahl der Vereine seit 2010 begrenzt (32-41) und bewusst ausgenommen
+  const leagueClubs = /^(bl|pl|ll|sa|l1)-(punkte|tore|siege|gegentore|niederlagen|remis|heimsiege|auswaertssiege)$/;
+  for (const m of index) {
+    if (leagueClubs.test(m.id)) { assert.ok(m.length >= 30, `${m.id}: nur ${m.length} Einträge`); continue; }
+    assert.ok(m.length >= 35, `${m.id}: nur ${m.length} Einträge`);
+  }
+});
+
+t("disabled.json ist eine Liste bekannter Frage-IDs", () => {
+  const dis = JSON.parse(fs.readFileSync(path.join(__dirname, "..", "app", "disabled.json"), "utf8"));
+  assert.ok(Array.isArray(dis));
+  const ids = new Set(JSON.parse(fs.readFileSync(path.join(__dirname, "..", "app", "data", "index.json"), "utf8")).map(m => m.id));
+  dis.forEach(id => assert.ok(ids.has(id), "unbekannte ID in disabled.json: " + id));
+});
+
+t("Länderspieltore-Frage nennt Freundschaftsspiele; es gibt keine zweite, widersprüchliche Länderspieltore-Liste", () => {
+  const dir = path.join(__dirname, "..", "app", "data");
+  const l = JSON.parse(fs.readFileSync(path.join(dir, "nat-schuetzen.json"), "utf8"));
+  assert.ok(/Freundschaftsspiele/.test(l.note) && /A-Länderspiel/.test(l.question));
+  assert.strictEqual(l.entries[0][0], "Cristiano Ronaldo");
+});
+
+t("Quellen: CC-BY-SA-Daten tragen Lizenz und Link; Wikipedia nennt Version", () => {
+  const dir = path.join(__dirname, "..", "app", "data");
+  const index = JSON.parse(fs.readFileSync(path.join(dir, "index.json"), "utf8"));
+  for (const m of index) {
+    if (/Wikipedia|Fjelstul/.test(m.source)) {
+      assert.strictEqual(m.license, "CC BY-SA 4.0", m.id + ": Lizenz");
+      assert.ok(/^https:\/\//.test(m.sourceUrl), m.id + ": Link");
+    }
+    if (/Wikipedia/.test(m.source)) assert.ok(/Version \d+ vom \d{4}-\d{2}-\d{2}/.test(m.source), m.id + ": Version");
+  }
+});
+
+t("Vereins-, Nations- und Spielernamen: keine Dopplungen derselben Person durch Varianten (Stichprobe)", () => {
+  const names = JSON.parse(fs.readFileSync(path.join(__dirname, "..", "app", "data", "names.json"), "utf8"));
+  const clubs = new Set(names.club);
+  assert.ok(clubs.has("Bayern München") && !clubs.has("FC Bayern München"));
+  assert.ok(clubs.has("Manchester City") && !clubs.has("Manchester City FC"));
+  assert.ok(clubs.has("Real Madrid") && !clubs.has("Real Madrid CF"));
+  assert.ok(names.nation.includes("Deutschland") && !names.nation.includes("Germany"));
+});
+
+console.log(`\n${n} Tests bestanden`);

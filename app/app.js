@@ -1,0 +1,281 @@
+/* Oberfläche: Ein Handy wird reihum weitergegeben, Eingaben bleiben verdeckt. */
+(() => {
+  const G = window.Game;
+  const root = document.getElementById("app");
+  const UNIT = { punkte: "Punkte", tore: "Tore", siege: "Siege", gegentore: "Gegentore", niederlagen: "Niederlagen",
+                 remis: "Unentschieden", heimsiege: "Heimsiege", auswaertssiege: "Auswärtssiege", spiele: "Spiele",
+                 karten: "Karten", teilnahmen: "Teilnahmen" };
+  const COMPS = [["BL", "Bundesliga"], ["PL", "Premier League"], ["LL", "La Liga"], ["SA", "Serie A"],
+                 ["L1", "Ligue 1"], ["CL", "Champions League"], ["EL", "Europa League"],
+                 ["CONF", "Conference League"], ["NAT", "Nationalteams"], ["WM", "WM"], ["EM", "EM"]];
+  const DIFFS = [[1, "1 · leicht"], [2, "2 · mittel"], [3, "3 · schwer"]];
+  const ROUNDS = [5, 10, 15, 20];
+
+  const S = {
+    index: [], names: null, cache: {}, disabled: new Set(),
+    cfg: { players: ["", ""], diffs: [1, 2, 3], comps: COMPS.map(c => c[0]), mode: "leben", rounds: 10 },
+    players: [], mode: "leben", rounds: 10, lives: {}, totals: {}, roundNo: 0, used: new Set(), round: null,
+  };
+
+  const esc = s => String(s).replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+  const hearts = n => "❤".repeat(n) + "<span class='muted'>" + "♡".repeat(Math.max(0, G.LIVES - n)) + "</span>";
+  const html = h => { root.innerHTML = h; window.scrollTo(0, 0); };
+  const best = {
+    get: n => +localStorage.getItem("rq-best-" + n) || null,
+    set: (n, v) => localStorage.setItem("rq-best-" + n, String(v)),
+  };
+
+  /** Fragen, die der Betreiber nicht deaktiviert hat. */
+  const active = () => S.index.filter(l => !S.disabled.has(l.id));
+
+  async function loadList(id) {
+    if (!S.cache[id]) S.cache[id] = await (await fetch(`data/${id}.json`)).json();
+    return S.cache[id];
+  }
+
+  const namedPlayers = () => S.cfg.players.map(p => p.trim()).filter(Boolean);
+  const hasDup = nm => new Set(nm.map(n => n.toLowerCase())).size !== nm.length;
+
+  /* ---------- Einstellungen ---------- */
+  function setup() {
+    const c = S.cfg;
+    const solo = namedPlayers().length === 1;
+    if (solo) c.mode = "punkte";   // Leben-Modus braucht Gegner
+    const eligible = G.filterLists(active(), c.diffs, c.comps);
+    const nm = namedPlayers(), dup = hasDup(nm);
+    html(`
+      <h1>Fußball-Quiz</h1>
+      <p class="muted">Gesucht ist ein Platz in einer Rangliste. Du nennst einen Spieler, Verein oder eine Nation. Je näher am gesuchten Platz, desto besser.</p>
+      <h2>Spieler</h2>
+      <div id="players">${c.players.map((p, i) => `
+        <div class="row" style="margin-bottom:8px">
+          <input type="text" data-i="${i}" value="${esc(p)}" placeholder="Name Spieler ${i + 1}" maxlength="20" autocomplete="off">
+          ${c.players.length > 1 ? `<button class="small" data-del="${i}" aria-label="Entfernen">✕</button>` : ""}
+        </div>`).join("")}
+      </div>
+      ${c.players.length < 8 ? `<button class="btn ghost" id="add" style="margin-top:0">+ Spieler</button>` : ""}
+      <p class="muted" id="solo-hint">${solo ? "Ein Spieler = Einzelspiel (Punkte-Modus)." : ""}</p>
+      <h2>Modus</h2>
+      <div class="chips">
+        <button class="chip" data-mode="leben" aria-pressed="${c.mode === "leben"}" ${solo ? "disabled" : ""}>Leben</button>
+        <button class="chip" data-mode="punkte" aria-pressed="${c.mode === "punkte"}">Punkte</button>
+      </div>
+      <p class="muted">${c.mode === "leben"
+        ? `${G.LIVES} Leben. Wer am weitesten vom gesuchten Platz weg ist, verliert ein Leben. Wer zuletzt übrig ist, gewinnt.`
+        : "Der Abstand zum gesuchten Platz sind deine Punkte (Platz 15 bei gesuchtem Platz 9 = 6 Punkte). Wer nach allen Runden die wenigsten hat, gewinnt."}</p>
+      ${c.mode === "punkte" ? `<h2>Runden</h2><div class="chips">${ROUNDS.map(n => `<button class="chip" data-rounds="${n}" aria-pressed="${c.rounds === n}">${n}</button>`).join("")}</div>` : ""}
+      <h2>Schwierigkeit</h2>
+      <div class="chips">${DIFFS.map(([d, l]) => `<button class="chip" data-diff="${d}" aria-pressed="${c.diffs.includes(d)}">${l}</button>`).join("")}</div>
+      <h2>Wettbewerbe</h2>
+      <div class="chips">${COMPS.map(([k, l]) => `<button class="chip" data-comp="${k}" aria-pressed="${c.comps.includes(k)}">${l}</button>`).join("")}</div>
+      <p class="muted" style="margin-top:14px">${eligible.length} Ranglisten passen</p>
+      <p class="warn" id="warn">${dup ? "Namen müssen verschieden sein." : ""}</p>
+      <button class="btn" id="start" ${nm.length < 1 || dup || !eligible.length ? "disabled" : ""}>Spiel starten</button>
+      ${sourcesBlock()}`);
+
+    root.querySelectorAll("input[data-i]").forEach(inp => inp.addEventListener("input", () => {
+      const wasSolo = namedPlayers().length === 1;
+      c.players[+inp.dataset.i] = inp.value;
+      const n2 = namedPlayers(), d = hasDup(n2);
+      if ((n2.length === 1) !== wasSolo) { const pos = inp.selectionStart, i = inp.dataset.i; setup();
+        const again = root.querySelector(`input[data-i="${i}"]`); again.focus(); again.setSelectionRange(pos, pos); return; }
+      root.querySelector("#start").disabled = n2.length < 1 || d || !eligible.length;
+      root.querySelector("#warn").textContent = d ? "Namen müssen verschieden sein." : "";
+    }));
+    root.querySelectorAll("[data-del]").forEach(b => b.onclick = () => { c.players.splice(+b.dataset.del, 1); setup(); });
+    const add = root.querySelector("#add"); if (add) add.onclick = () => { c.players.push(""); setup(); };
+    const toggle = (arr, v) => { const i = arr.indexOf(v); i < 0 ? arr.push(v) : arr.splice(i, 1); };
+    root.querySelectorAll("[data-mode]").forEach(b => b.onclick = () => { c.mode = b.dataset.mode; setup(); });
+    root.querySelectorAll("[data-rounds]").forEach(b => b.onclick = () => { c.rounds = +b.dataset.rounds; setup(); });
+    root.querySelectorAll("[data-diff]").forEach(b => b.onclick = () => { toggle(c.diffs, +b.dataset.diff); setup(); });
+    root.querySelectorAll("[data-comp]").forEach(b => b.onclick = () => { toggle(c.comps, b.dataset.comp); setup(); });
+    root.querySelector("#start").onclick = startGame;
+  }
+
+  /** Quellen und Lizenzen aller Ranglisten (Namensnennung für CC-BY-SA/ODbL-Daten). */
+  function sourcesBlock() {
+    const seen = new Map();
+    for (const l of S.index) if (!seen.has(l.source)) seen.set(l.source, l);
+    const items = [...seen.values()].map(l => {
+      const lic = l.license ? ` · Lizenz: ${esc(l.license)}` : "";
+      const name = l.sourceUrl ? `<a href="${esc(l.sourceUrl)}" target="_blank" rel="noopener">${esc(l.source)}</a>` : esc(l.source);
+      return `<li>${name}${lic}</li>`;
+    }).join("");
+    return `<details class="sources"><summary class="muted">Quellen und Lizenzen</summary>
+      <p class="muted small-text">Die Ranglisten wurden aus den folgenden Quellen zusammengestellt und ausgewertet.
+      Wikipedia-Inhalte und die WM-Datenbank stehen unter CC BY-SA 4.0
+      (<a href="https://creativecommons.org/licenses/by-sa/4.0/legalcode" target="_blank" rel="noopener">Lizenztext</a>);
+      die Auswertungen hier sind entsprechend ebenfalls unter CC BY-SA 4.0 nutzbar. Änderungen: Werte wurden
+      gekürzt, zusammengeführt und neu gerankt.</p>
+      <ul class="small-text muted">${items}</ul></details>`;
+  }
+
+  function startGame() {
+    S.players = namedPlayers().map((name, i) => ({ id: "p" + (i + 1), name }));
+    S.mode = S.players.length === 1 ? "punkte" : S.cfg.mode;
+    S.rounds = S.cfg.rounds;
+    S.lives = Object.fromEntries(S.players.map(p => [p.id, G.LIVES]));
+    S.totals = Object.fromEntries(S.players.map(p => [p.id, 0]));
+    S.roundNo = 0;
+    S.used = new Set();
+    newRound();
+  }
+
+  /* ---------- Runde ---------- */
+  async function newRound() {
+    const pool = G.filterLists(active(), S.cfg.diffs, S.cfg.comps);
+    let fresh = pool.filter(l => !S.used.has(l.id));
+    if (!fresh.length) { S.used.clear(); fresh = pool; }
+    const meta = fresh[Math.floor(Math.random() * fresh.length)];
+    S.used.add(meta.id);
+    const list = await loadList(meta.id);
+    S.roundNo++;
+    S.round = { meta, list, target: G.drawRank(list), order: S.mode === "leben" ? G.alive(S.lives) : S.players.map(p => p.id),
+                pos: 0, guesses: {}, taken: new Set() };
+    handover();
+  }
+
+  const nameOf = id => S.players.find(p => p.id === id).name;
+
+  /** Klar strukturierte Frage: Gegenstand, Frage, Aufgabe, gesuchter Platz, Hinweise. */
+  function header() {
+    const r = S.round, m = r.list;
+    const prog = S.mode === "punkte" ? `Runde ${S.roundNo} von ${S.rounds}` : `Runde ${S.roundNo}`;
+    return `<div class="card">
+      <div class="row" style="justify-content:space-between">
+        <span class="badge">${esc(m.subject.toUpperCase())}</span><span class="muted">${prog}</span>
+      </div>
+      <div class="cat">${esc(m.question)}</div>
+      <div class="muted">${esc(m.ask)}</div>
+      <div class="target">Gesucht: <span class="big">Platz ${r.target}</span></div>
+      <details><summary class="muted">Hinweise zur Wertung</summary><p class="muted small-text">${esc(m.note)}</p></details>
+    </div>`;
+  }
+
+  const status = id => S.mode === "leben"
+    ? `<span class="hearts">${hearts(S.lives[id])}</span>`
+    : `<span class="muted">${S.totals[id]} Punkte bisher</span>`;
+
+  function handover() {
+    const r = S.round, id = r.order[r.pos];
+    html(`${header()}
+      <div class="card center">
+        <p class="muted">${S.players.length === 1 ? "Du bist dran" : "Handy übergeben an"}</p>
+        <div class="big" style="font-size:2.2rem">${esc(nameOf(id))}</div>
+        <p>${status(id)}</p>
+      </div>
+      <button class="btn" id="go">Ich bin bereit</button>
+      ${S.players.length > 1 ? `<p class="muted center">Die anderen schauen weg.</p>` : ""}`);
+    root.querySelector("#go").onclick = () => input(id);
+  }
+
+  function input(id) {
+    const r = S.round, type = r.list.type;
+    let chosen = null;
+    html(`${header()}
+      <h2>${esc(nameOf(id))}: ${esc(r.list.ask)}</h2>
+      <input type="text" id="q" placeholder="${type === "player" ? "Nachname tippen" : "Name tippen"}"
+             autocomplete="off" autocapitalize="off" spellcheck="false">
+      <ul class="sugg" id="sugg"></ul>
+      <p class="warn" id="warn"></p>
+      <button class="btn" id="ok" disabled>Bestätigen</button>`);
+    const q = root.querySelector("#q"), sugg = root.querySelector("#sugg"),
+          ok = root.querySelector("#ok"), warn = root.querySelector("#warn");
+    q.focus();
+    const draw = () => {
+      const hits = G.search(S.names[type], type, q.value, 6);
+      sugg.innerHTML = hits.map(n => `<li><button data-n="${esc(n)}" aria-pressed="${n === chosen}">${esc(n)}</button></li>`).join("");
+      sugg.querySelectorAll("button").forEach(b => b.onclick = () => {
+        chosen = b.dataset.n; warn.textContent = ""; ok.disabled = false; draw();
+      });
+    };
+    q.addEventListener("input", () => { chosen = null; ok.disabled = true; warn.textContent = ""; draw(); });
+    ok.onclick = () => {
+      if (!chosen) return;
+      if (r.taken.has(chosen)) {
+        warn.textContent = `„${chosen}“ wurde schon genannt. Nimm einen anderen.`;
+        chosen = null; ok.disabled = true; draw(); return;
+      }
+      r.taken.add(chosen); r.guesses[id] = chosen; r.pos++;
+      r.pos < r.order.length ? handover() : reveal();
+    };
+  }
+
+  /* ---------- Auflösung ---------- */
+  function reveal() {
+    const r = S.round;
+    const res = G.resolveRound(r.list, r.target, r.guesses);
+    const unit = UNIT[r.meta.unit] || "";
+    const sol = G.solution(r.list, r.target, 2);
+    let over, note = "";
+    if (S.mode === "leben") {
+      S.lives = G.applyLosses(S.lives, res.losers);
+      over = G.alive(S.lives).length <= 1;
+      if (res.allEqual && S.players.length > 1) note = "Alle gleich weit weg: niemand verliert ein Leben.";
+      if (S.players.length === 1) note = "";
+    } else {
+      S.totals = G.addPoints(S.totals, res.rows);
+      over = S.roundNo >= S.rounds;
+    }
+    const lastCol = S.mode === "leben" ? "Abstand" : "Punkte";
+    html(`${header()}
+      <h2>Auflösung</h2>
+      ${note ? `<p class="muted">${note}</p>` : ""}
+      <table>
+        <tr><th>Spieler</th><th>Nannte</th><th>${lastCol}</th></tr>
+        ${res.rows.map(x => `<tr class="${S.mode === "leben" && x.loses ? "lose" : ""}">
+          <td>${esc(nameOf(x.id))}<br>${S.mode === "leben" ? `<span class="hearts">${hearts(S.lives[x.id])}</span>` : `<span class="muted">gesamt ${S.totals[x.id]}</span>`}</td>
+          <td>${esc(x.name || "–")}<br><span class="muted">${x.listed ? `Platz ${x.rank} · ${x.value} ${unit}` : `nicht in der Liste, zählt als Platz ${x.effRank}`}</span></td>
+          <td>${S.mode === "leben" ? x.dist : "+" + x.points}${S.mode === "leben" && x.loses ? `<br><span class="pill">−1 ❤</span>` : ""}</td></tr>`).join("")}
+      </table>
+      <h2>Zum Vergleich</h2>
+      <table class="sol">${sol.map(e => `<tr class="${e[2] === r.target ? "hit" : ""}"><td>${e[2]}.</td><td>${esc(e[0])}</td><td>${e[1]} ${unit}</td></tr>`).join("")}</table>
+      <p class="muted small-text">${esc(r.meta.period)} · Quelle: ${esc(r.list.source)}${r.list.license ? " · " + esc(r.list.license) : ""}</p>
+      ${over ? finale() : `<button class="btn" id="next">Nächste Runde</button>`}`);
+    const nx = root.querySelector("#next"); if (nx) nx.onclick = newRound;
+    const again = root.querySelector("#again"); if (again) again.onclick = startGame;
+    const menu = root.querySelector("#menu"); if (menu) menu.onclick = setup;
+  }
+
+  function finale() {
+    let body;
+    if (S.mode === "leben") {
+      const out = G.alive(S.lives);
+      body = out.length ? `🏆 ${esc(nameOf(out[0]))}` : "Unentschieden";
+    } else {
+      const ids = Object.keys(S.totals).sort((a, b) => S.totals[a] - S.totals[b]);
+      if (S.players.length === 1) {
+        const pts = S.totals[ids[0]], old = best.get(S.rounds), isBest = old === null || pts < old;
+        if (isBest) best.set(S.rounds, pts);
+        body = `${pts} Punkte<div class="muted" style="font-size:1rem">${isBest ? "Neuer Rekord!" : `Rekord (${S.rounds} Runden): ${old}`} · weniger ist besser</div>`;
+      } else {
+        const win = G.winnersByPoints(S.totals);
+        body = `🏆 ${win.map(id => esc(nameOf(id))).join(" & ")}<table style="margin-top:10px;font-size:1rem">${ids.map(id =>
+          `<tr><td>${esc(nameOf(id))}</td><td>${S.totals[id]} Punkte</td></tr>`).join("")}</table>`;
+      }
+    }
+    return `<div class="card center"><div class="muted">Spiel vorbei</div>
+      <div class="big" style="font-size:2rem">${body}</div></div>
+      <button class="btn" id="again">Nochmal (gleiche Einstellungen)</button>
+      <button class="btn ghost" id="menu">Einstellungen</button>`;
+  }
+
+  /* ---------- Start ---------- */
+  async function init() {
+    try {
+      [S.index, S.names] = await Promise.all(["index", "names"].map(f => fetch(`data/${f}.json`).then(r => r.json())));
+      // Deaktivierte Fragen: lokale Auswahl (aus fragen.html) hat Vorrang vor der veröffentlichten disabled.json
+      const server = await fetch("disabled.json", { cache: "no-store" }).then(r => r.ok ? r.json() : []).catch(() => []);
+      let local = null;
+      try { local = JSON.parse(localStorage.getItem("rq-disabled")); } catch (e) { /* ignorieren */ }
+      S.disabled = new Set(Array.isArray(local) ? local : server);
+      setup();
+    } catch (e) {
+      html(`<h1>Fußball-Quiz</h1><p class="warn">Daten konnten nicht geladen werden. Bitte Seite neu laden.</p>`);
+    }
+    if ("serviceWorker" in navigator && location.protocol.startsWith("http")) {
+      navigator.serviceWorker.register("sw.js").catch(() => {});
+    }
+  }
+  init();
+})();

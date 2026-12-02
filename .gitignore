@@ -1,0 +1,7 @@
+# Rohdaten werden mit tools/download_*.py neu geladen (ca. 38 MB, teils fremde Lizenzen)
+tools/raw/
+tools/__pycache__/
+__pycache__/
+.DS_Store
+.claude/
+node_modules/

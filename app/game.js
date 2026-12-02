@@ -1,0 +1,128 @@
+/* Reine Spiellogik ohne DOM, damit sie mit Node getestet werden kann.
+ * Eintrag einer Liste: [name, wert, rang]. */
+(function (root, factory) {
+  if (typeof module === "object" && module.exports) module.exports = factory();
+  else root.Game = factory();
+})(typeof self !== "undefined" ? self : this, function () {
+  const LIVES = 3;
+  const HEAD_MAX = 120;   // "meist Rang 1-120"
+  const HEAD_SHARE = 0.75;
+
+  /** Kleinschreibung, ohne Akzente, ss statt ß. */
+  function norm(s) {
+    return s.toLowerCase().replace(/ß/g, "ss").normalize("NFD")
+      .replace(/[̀-ͯ]/g, "").replace(/[^a-z0-9 ]+/g, " ").replace(/\s+/g, " ").trim();
+  }
+
+  /** Autovervollständigung: Spieler nur über Nachnamen (ab dem 2. Wort, bei
+   *  Ein-Wort-Namen über das Wort selbst); Vereine/Nationen über jeden Wortanfang. */
+  function search(pool, type, query, limit) {
+    const q = norm(query);
+    if (!q) return [];
+    const hits = [];
+    for (const name of pool) {
+      const words = norm(name.replace(/\(.*\)$/, "")).split(" ");
+      const cands = type === "player" && words.length > 1 ? words.slice(1) : words;
+      const idx = cands.findIndex(w => w.startsWith(q));
+      // mehrwortige Eingabe ("de bruyne"): gegen das Namensende prüfen
+      const tail = type === "player" && words.length > 1 && q.includes(" ")
+        && words.slice(1).join(" ").startsWith(q);
+      if (idx >= 0 || tail) hits.push({ name, score: idx < 0 ? 0 : idx });
+    }
+    hits.sort((a, b) => a.score - b.score || a.name.localeCompare(b.name, "de"));
+    return hits.slice(0, limit || 8).map(h => h.name);
+  }
+
+  /** Rang eines Namens in der Liste oder null, wenn nicht enthalten. */
+  function rankOf(list, name) {
+    const e = list.entries.find(x => x[0] === name);
+    return e ? e[2] : null;
+  }
+
+  /** Zufallsrang: nur Ränge, die in der Liste vorkommen. 75 % aus 1-120, sonst aus dem Rest. */
+  function drawRank(list, rnd) {
+    rnd = rnd || Math.random;
+    const ranks = [...new Set(list.entries.map(e => e[2]))];
+    const head = ranks.filter(r => r <= HEAD_MAX), tail = ranks.filter(r => r > HEAD_MAX);
+    const useHead = tail.length === 0 || (head.length > 0 && rnd() < HEAD_SHARE);
+    const bucket = useHead ? head : tail;
+    return bucket[Math.floor(rnd() * bucket.length)];
+  }
+
+  /** Wer nicht in der Liste steht (oder nichts nennt), zählt als Platz Länge + 1
+   *  (bei einer vollen Top-250-Liste also 251). */
+  function unlistedRank(list) { return list.entries.length + 1; }
+
+  function effectiveRank(list, name) {
+    const r = name ? rankOf(list, name) : null;
+    return r === null ? unlistedRank(list) : r;
+  }
+
+  /** Abstand einer Antwort zum gesuchten Rang (= Strafpunkte im Punkte-Modus). */
+  function distance(list, name, target) {
+    return Math.abs(effectiveRank(list, name) - target);
+  }
+
+  /**
+   * Wertet eine Runde aus (beide Modi nutzen dieselben Abstände).
+   * guesses: { spielerId: name|null }. Rückgabe: Zeilen je Spieler, sortiert (best zuerst).
+   * Leben-Modus: Verlierer sind alle mit dem größten Abstand; sind ALLE gleich weit weg,
+   * verliert niemand (gilt auch zu zweit, bei einem einzigen Spieler ebenso).
+   * Punkte-Modus: points = Abstand.
+   */
+  function resolveRound(list, target, guesses) {
+    const rows = Object.entries(guesses).map(([id, name]) => {
+      const e = name ? list.entries.find(x => x[0] === name) : null;
+      return { id, name: name || null, rank: e ? e[2] : null, value: e ? e[1] : null,
+               listed: !!e, effRank: effectiveRank(list, name), dist: distance(list, name, target) };
+    });
+    rows.sort((a, b) => a.dist - b.dist);
+    rows.forEach(r => { r.points = r.dist; });
+    const max = Math.max(...rows.map(r => r.dist));
+    const min = Math.min(...rows.map(r => r.dist));
+    const allEqual = max === min;
+    rows.forEach(r => { r.loses = !allEqual && r.dist === max; });
+    return { rows, losers: rows.filter(r => r.loses).map(r => r.id), allEqual };
+  }
+
+  /** Punkte-Modus: addiert die Abstände einer Runde auf die Summen. */
+  function addPoints(totals, rows) {
+    const next = Object.assign({}, totals);
+    rows.forEach(r => { next[r.id] = (next[r.id] || 0) + r.points; });
+    return next;
+  }
+
+  /** Punkte-Modus: Sieger = wenigste Punkte (bei Gleichstand mehrere). */
+  function winnersByPoints(totals) {
+    const ids = Object.keys(totals);
+    const min = Math.min(...ids.map(id => totals[id]));
+    return ids.filter(id => totals[id] === min);
+  }
+
+  /** Zieht Leben ab; gibt neue Leben-Map zurück. */
+  function applyLosses(lives, losers) {
+    const next = Object.assign({}, lives);
+    losers.forEach(id => { next[id] = Math.max(0, next[id] - 1); });
+    return next;
+  }
+
+  /** Wer noch im Spiel ist. */
+  function alive(lives) { return Object.keys(lives).filter(id => lives[id] > 0); }
+
+  /** Lösungsanzeige: Einträge mit dem gesuchten Rang plus Nachbarn (je Seite n verschiedene Ränge). */
+  function solution(list, target, n) {
+    n = n || 2;
+    const ranks = [...new Set(list.entries.map(e => e[2]))].sort((a, b) => a - b);
+    const i = ranks.indexOf(target);
+    const keep = new Set(ranks.slice(Math.max(0, i - n), i + n + 1));
+    return list.entries.filter(e => keep.has(e[2]));
+  }
+
+  /** Listen nach Schwierigkeit und Wettbewerb filtern. */
+  function filterLists(index, difficulties, competitions) {
+    return index.filter(l => difficulties.includes(l.difficulty) && competitions.includes(l.competition));
+  }
+
+  return { LIVES, unlistedRank, norm, search, rankOf, effectiveRank, drawRank, distance, resolveRound,
+           addPoints, winnersByPoints, applyLosses, alive, solution, filterLists };
+});
