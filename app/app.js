@@ -1,6 +1,6 @@
 /* Oberfläche: Ein Handy wird reihum weitergegeben, Eingaben bleiben verdeckt. */
 (() => {
-  const VERSION = "0.2.1";
+  const VERSION = "0.2.2";
   const BUILD = "__BUILD__";   // wird beim Veröffentlichen durch die Commit-Kennung ersetzt (siehe .github/workflows/pages.yml)
   const buildLabel = BUILD.startsWith("__") ? "lokal" : BUILD;
   const G = window.Game;
@@ -294,19 +294,25 @@
     q.focus();
     let hits = [];
     const draw = announce => {
-      hits = G.search(S.names[type], type, q.value, 8);
+      if (!chosen) hits = G.search(S.names[type], type, q.value, 8);   // nach einer Auswahl bleibt die Trefferliste stehen
       if (announce) say(!q.value.trim() ? "" : hits.length ? `${hits.length} Vorschläge` : "Keine Vorschläge");
       sugg.innerHTML = hits.map(n => `<li><button data-n="${esc(n)}" aria-pressed="${n === chosen}">${esc(n)}</button></li>`).join("");
       sugg.querySelectorAll("button").forEach(b => b.onclick = () => {
-        chosen = b.dataset.n; warn.textContent = ""; ok.disabled = false; draw();
+        chosen = b.dataset.n; q.value = chosen;                 // Auswahl springt ins Eingabefeld
+        warn.textContent = ""; ok.disabled = false; draw(); q.focus();
       });
     };
-    q.addEventListener("input", () => { chosen = null; ok.disabled = true; warn.textContent = ""; draw(true); });
+    q.addEventListener("input", e => {
+      if (chosen) {   // nach einer Auswahl ersetzt die nächste Eingabe den ganzen Namen (Löschen leert das Feld)
+        q.value = e.inputType && e.inputType.startsWith("insert") && e.data ? e.data : "";
+      }
+      chosen = null; ok.disabled = true; warn.textContent = ""; draw(true);
+    });
     // Eingabetaste: ersten Vorschlag nehmen (falls noch keiner gewählt) und bestätigen, spart den Tipp auf "Bestätigen"
     q.addEventListener("keydown", e => {
       if (e.key !== "Enter") return;
       e.preventDefault();
-      if (!chosen && hits.length) { chosen = hits[0]; ok.disabled = false; draw(); }
+      if (!chosen && hits.length) { chosen = hits[0]; q.value = chosen; ok.disabled = false; draw(); }
       if (chosen) ok.click();
     });
     ok.onclick = () => {

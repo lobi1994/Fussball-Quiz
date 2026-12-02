@@ -320,4 +320,10 @@ t("Kontraste (WCAG): Text mind. 4,5:1, Ränder von Bedienelementen mind. 3:1", (
   }
 });
 
+t("Eingabe: angetippter Vorschlag wird ins Eingabefeld übernommen, Löschen leert das Feld", () => {
+  const src = fs.readFileSync(path.join(__dirname, "..", "app", "app.js"), "utf8");
+  assert.ok(/chosen = b\.dataset\.n; q\.value = chosen;/.test(src), "Auswahl wird nicht ins Feld übernommen");
+  assert.ok(/e\.inputType/.test(src) && /startsWith\("insert"\)/.test(src), "Eingabe nach Auswahl ersetzt den Namen nicht");
+});
+
 console.log(`\n${n} Tests bestanden`);
