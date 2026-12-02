@@ -4,7 +4,7 @@
   const esc = A.esc;
   let room = null, off = null, hostTimer = null, tickTimer = null;
   let curKey = null, renderToken = 0, busy = false, myName = "", qrOpen = false, lastScored = null;
-  let beatTimer = null, claiming = false, frozen = false, wake = null;
+  let shareTxt = "", beatTimer = null, claiming = false, frozen = false, wake = null;
   const used = new Set();                                  // schon gezogene Fragen dieses Spiels (nur beim Host)
 
   const me = () => N.uid();
@@ -200,6 +200,12 @@
         <p class="muted small-text" id="shared" role="status"></p></section>
       <section class="panel" aria-labelledby="h-pl"><h2 class="label" id="h-pl">Spieler (${ids.length} von ${R.MAX_PLAYERS})</h2>
         <ul class="plist">${ids.map(id => `<li><span class="dot ${room.players[id].online !== false ? "on" : ""}" aria-hidden="true"></span>${esc(nm(id))}${id === room.host ? ' <span class="tag">Host</span>' : ""}${id === me() ? ' <span class="muted">(du)</span>' : ""}${room.players[id].online === false ? ' <span class="muted">offline</span>' : ""}</li>`).join("")}</ul></section>
+      <section class="panel" aria-labelledby="h-how"><h2 class="label" id="h-how">So geht's</h2>
+        <ol class="small-text steps">
+          <li>Jede Runde nennt die App eine Rangliste und einen Platz, zum Beispiel „Platz 37“.</li>
+          <li>Alle tippen gleichzeitig und verdeckt einen Spieler, Verein oder eine Nation, die dort stehen könnte.</li>
+          <li>${room.settings.mode === "punkte" ? "Der Abstand zum gesuchten Platz gibt Punkte. Wer am Ende die wenigsten hat, gewinnt." : "Wer am weitesten daneben liegt, verliert ein Leben. Wer zuletzt noch Leben hat, gewinnt."}</li>
+        </ol></section>
       <section class="panel"><h2 class="label">Einstellungen</h2>
         <p class="small-text" style="margin:0">Modus: ${esc(modeText())} · Zeitlimit: ${esc(limitText())}<br>${n} Ranglisten passen zur Auswahl</p>
         ${navigator.wakeLock ? "" : '<p class="muted small-text" style="margin:10px 0 0">Tipp: Dieses Gerät kann den Bildschirm nicht selbst wach halten. Lass es während des Spiels entsperrt, sonst kann die Runde stocken.</p>'}</section>
@@ -340,11 +346,13 @@
         const win = stand.filter(x => x.place === 1).map(x => nm(x.id));
         const title = leben ? (sc(ids[0] || "").lives > 0 ? win.join(" & ") : "Unentschieden") : win.join(" & ");
         top = `<section class="finale" aria-labelledby="winner"><div class="trophybox">${A.TROPHY(44)}</div><div class="label">Spiel vorbei</div>
-          <h2 class="winner" id="winner" data-focus>${esc(title)}</h2><p class="muted">${leben ? "gewinnt das Spiel" : win.length > 1 ? "gewinnen" : "gewinnt"}</p></section>
+          <h2 class="winner" id="winner" data-focus>${esc(title)}</h2><p class="muted">${leben ? "gewinnt das Spiel" : win.length > 1 ? "gewinnen" : "gewinnt"}</p>
+          <button class="btn ghost" id="share-res">Ergebnis teilen</button><p class="muted small-text" id="share-res-msg" role="status"></p></section>
           <ol class="results standing" aria-label="Platzierung">${stand.map((x, i) => `<li class="result${x.place === 1 ? " best" : ""}" style="--i:${i}"><span class="place">${x.place}</span>
             <div class="who2"><div class="nm">${esc(nm(x.id))}</div></div><div class="dist">${leben ? A.hearts(sc(x.id).lives) : `<span class="num">${sc(x.id).points}</span><span class="cap">Punkte</span>`}</div></li>`).join("")}</ol>
           ${leben ? "" : '<p class="muted small-text center">Dein Ergebnis steht in deiner Bestenliste.</p>'}
           <h2 class="label sectionlabel">Letzte Runde</h2>`;
+        shareTxt = G.resultText({ mode: leben ? "leben" : "punkte", rounds: room.settings.rounds || (room.roundNo || 0), names: win, points: sc(ids[0] || "").points, draw: leben && !(sc(ids[0] || "").lives > 0) });
         bar = `<div class="actionbar">${room.host === me() ? '<button class="btn" id="again">Nochmal spielen</button>' : '<p class="muted center small-text">Der Host kann eine neue Runde starten.</p>'}${leaveBtn}</div>`;
       } else {
         const act = R.activeIds(room), readyIds = new Set(act.filter(id => room.players[id].ready));
@@ -363,6 +371,7 @@
   function bindReveal() {
     const rd = document.getElementById("ready");
     if (rd) rd.onclick = () => { rd.disabled = true; N.setReady(true).catch(() => { rd.disabled = false; }); };
+    const sr = document.getElementById("share-res"); if (sr) sr.onclick = () => A.shareResult(shareTxt);
     const ag = document.getElementById("again");
     if (ag) ag.onclick = () => {
       const patch = { state: "lobby", round: null, result: null, scores: null };

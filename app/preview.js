@@ -34,6 +34,10 @@
       <div class="card center"><div class="muted">Raum</div><div class="roomcode">KXQP</div><div class="muted">Anna ist Host</div></div>
       <h2>Spieler (4 von 8)</h2>
       <ul class="plist">${P.map(p => `<li><span class="dot ${p.on ? "on" : ""}"></span>${esc(p.n)}${p.host ? ' <span class="tag">Host</span>' : ""}</li>`).join("")}</ul>
+      <section class="panel"><h2 class="label">So geht's</h2><ol class="small-text steps">
+        <li>Jede Runde nennt die App eine Rangliste und einen Platz, zum Beispiel „Platz 37“.</li>
+        <li>Alle tippen gleichzeitig und verdeckt einen Spieler, Verein oder eine Nation, die dort stehen könnte.</li>
+        <li>Wer am weitesten daneben liegt, verliert ein Leben. Wer zuletzt noch Leben hat, gewinnt.</li></ol></section>
       <div class="card center"><div class="spinner" aria-hidden="true"></div><p>Warte, bis Anna das Spiel startet …</p>
         <div class="muted small-text">Modus: Leben (3) · Zeitlimit: 30 s</div></div>
       <div class="actionbar"><button class="btn ghost">Raum verlassen</button></div>`,
@@ -67,7 +71,7 @@
         <button class="btn">Bereit für die nächste Runde</button>
         <p class="muted center small-text">Die Frage erscheint, sobald alle bereit sind.</p></div>`,
     ende: () => `
-      <section class="finale"><div class="trophybox">${trophy}</div><div class="label">Spiel vorbei</div><h2 class="winner">Anna</h2><p class="muted">gewinnt das Spiel</p></section>
+      <section class="finale"><div class="trophybox">${trophy}</div><div class="label">Spiel vorbei</div><h2 class="winner">Anna</h2><p class="muted">gewinnt das Spiel</p><button class="btn ghost">Ergebnis teilen</button></section>
       <ol class="results standing" aria-label="Platzierung">
         ${[["Anna", 3], ["Chris", 2], ["Ben", 0], ["Dana", 0]].map(([n, l], i) => `<li class="result ${i === 0 ? "best" : ""}" style="--i:${i}"><span class="place">${i < 3 ? i + 1 : 3}</span><div class="who2"><div class="nm">${n}</div></div><div class="dist">${hearts(l)}</div></li>`).join("")}
       </ol>

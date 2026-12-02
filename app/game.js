@@ -160,6 +160,16 @@
     return index.filter(l => difficulties.includes(l.difficulty) && competitions.includes(l.competition));
   }
 
-  return { LIVES, unlistedRank, norm, search, rankOf, effectiveRank, drawRank, distance, resolveRound,
+  /** Text zum Teilen am Spielende. o: { mode, rounds, names (Sieger), points (Punkte des Siegers/Solo), solo, draw } */
+  const resultText = o => {
+    const n = o.rounds + (o.rounds === 1 ? " Runde" : " Runden");
+    if (o.solo) return `Fußball-Quiz: Ich habe ${o.points} Punkte in ${n} geholt (weniger ist besser). Schaffst du das besser?`;
+    if (o.draw) return `Fußball-Quiz: Alle sind ausgeschieden, Unentschieden! Wer schlägt das beim nächsten Mal?`;
+    const w = o.names.join(" & "), verb = o.names.length > 1 ? "gewinnen" : "gewinnt";
+    return o.mode === "punkte"
+      ? `Fußball-Quiz: ${w} ${verb} mit ${o.points} Punkten in ${n}. Wer kann das schlagen?`
+      : `Fußball-Quiz: ${w} ${verb} das Spiel. Wer kann das schlagen?`;
+  };
+  return { resultText, LIVES, unlistedRank, norm, search, rankOf, effectiveRank, drawRank, distance, resolveRound,
            addPoints, winnersByPoints, applyLosses, alive, solution, solutionGroups, filterLists, addScore, topScores, bestFor, BOARD_MAX };
 });

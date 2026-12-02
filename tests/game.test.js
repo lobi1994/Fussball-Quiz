@@ -217,6 +217,22 @@ t("Vereins-, Nations- und Spielernamen: keine Dopplungen derselben Person durch 
   assert.ok(names.nation.includes("Deutschland") && !names.nation.includes("Germany"));
 });
 
+t("Nationenlisten: keine englischen Namen und keine Nicht-Verbands-Teams", () => {
+  const names = JSON.parse(fs.readFileSync(path.join(__dirname, "..", "app", "data", "names.json"), "utf8"));
+  for (const bad of ["Germany", "East Germany", "Cayman Islands", "Antigua and Barbuda", "Jersey", "Guernsey", "Catalonia", "Zanzibar", "Padania", "Abkhazia", "Sealand"])
+    assert.ok(!names.nation.includes(bad), bad + " darf nicht vorkommen");
+  for (const good of ["Kaimaninseln", "Amerikanisch-Samoa", "Gibraltar", "Kosovo", "Palästina"])
+    assert.ok(names.nation.includes(good), good + " fehlt");
+});
+
+t("resultText: Solo, Mehrspieler Punkte, Leben, Unentschieden", () => {
+  assert.ok(/12 Punkte in 10 Runden/.test(G.resultText({ solo: true, points: 12, rounds: 10, mode: "punkte", names: ["A"] })));
+  assert.ok(/Anna & Ben gewinnen mit 8 Punkten/.test(G.resultText({ mode: "punkte", rounds: 5, names: ["Anna", "Ben"], points: 8 })));
+  assert.ok(/Anna gewinnt das Spiel/.test(G.resultText({ mode: "leben", rounds: 5, names: ["Anna"] })));
+  assert.ok(/Unentschieden/.test(G.resultText({ mode: "leben", rounds: 5, names: [], draw: true })));
+  assert.ok(/1 Runde\b/.test(G.resultText({ solo: true, points: 3, rounds: 1, mode: "punkte", names: ["A"] })));
+});
+
 t("Keine Schreibvarianten derselben Person/desselben Vereins im Auswahlfeld", () => {
   // Gleicher Name nach Normierung (Akzente, Bindestrich, Groß-/Kleinschreibung) darf pro Typ nur einmal vorkommen.
   const names = JSON.parse(fs.readFileSync(path.join(__dirname, "..", "app", "data", "names.json"), "utf8"));

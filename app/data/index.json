@@ -612,7 +612,7 @@
   "ask": "Nenne eine Nation.",
   "question": "Welche Nation hat seit 1872 die meisten Länderspiele gewonnen?",
   "note": "Alle A-Länderspiele inkl. Freundschaftsspiele; Elfmeterschießen zählt nicht.",
-  "length": 250
+  "length": 223
  },
  {
   "id": "nat-tore",
@@ -627,7 +627,7 @@
   "ask": "Nenne eine Nation.",
   "question": "Welche Nation hat seit 1872 in Länderspielen die meisten Tore erzielt?",
   "note": "Alle A-Länderspiele inkl. Freundschaftsspiele; Elfmeterschießen zählt nicht.",
-  "length": 250
+  "length": 223
  },
  {
   "id": "wm-tore-team",
@@ -687,7 +687,7 @@
   "ask": "Nenne eine Nation.",
   "question": "Welche Nation hat seit 1872 die meisten Länderspiele bestritten?",
   "note": "Alle A-Länderspiele inkl. Freundschaftsspiele; Elfmeterschießen zählt nicht.",
-  "length": 251
+  "length": 223
  },
  {
   "id": "nat-elfmeter",
@@ -702,7 +702,7 @@
   "ask": "Nenne eine Nation.",
   "question": "Welche Nation hat seit 1967 in Länderspielen die meisten Elfmeterschießen gewonnen?",
   "note": "Nur Spiele, die im Elfmeterschießen entschieden wurden (Datensatz ab dem ersten erfassten Elfmeterschießen).",
-  "length": 185
+  "length": 154
  },
  {
   "id": "wm-spiele-team",

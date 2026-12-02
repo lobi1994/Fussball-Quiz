@@ -99,6 +99,19 @@ NATIONS_DE = {
     "Guatemala": "Guatemala", "Dominican Republic": "Dominikanische Republik", "Uzbekistan": "Usbekistan",
     "Vietnam": "Vietnam", "Philippines": "Philippinen", "Malaysia": "Malaysia", "Singapore": "Singapur",
     "Hong Kong": "Hongkong", "Taiwan": "Taiwan", "Oman": "Oman", "Bahrain": "Bahrain", "Palestine": "Palästina",
+    "East Germany": "DDR", "American Samoa": "Amerikanisch-Samoa", "Antigua and Barbuda": "Antigua und Barbuda",
+    "Bangladesh": "Bangladesch", "British Virgin Islands": "Britische Jungferninseln", "Cambodia": "Kambodscha",
+    "Cayman Islands": "Kaimaninseln", "Central African Republic": "Zentralafrikanische Republik", "Chad": "Tschad",
+    "Comoros": "Komoren", "Cook Islands": "Cookinseln", "Djibouti": "Dschibuti", "Equatorial Guinea": "Äquatorialguinea",
+    "Eritrea": "Eritrea", "Fiji": "Fidschi", "French Guiana": "Französisch-Guayana", "Kyrgyzstan": "Kirgisistan",
+    "Madagascar": "Madagaskar", "Maldives": "Malediven", "Mauritania": "Mauretanien", "Mongolia": "Mongolei",
+    "New Caledonia": "Neukaledonien", "Papua New Guinea": "Papua-Neuguinea", "Rwanda": "Ruanda",
+    "Saint Kitts and Nevis": "St. Kitts und Nevis", "Saint Lucia": "St. Lucia", "Saint Martin": "Saint-Martin",
+    "Saint Vincent and the Grenadines": "St. Vincent und die Grenadinen", "Serbia and Montenegro": "Serbien und Montenegro",
+    "Seychelles": "Seychellen", "Sint Maarten": "Sint Maarten", "Solomon Islands": "Salomonen", "South Sudan": "Südsudan",
+    "São Tomé and Príncipe": "São Tomé und Príncipe", "Tajikistan": "Tadschikistan", "Turks and Caicos Islands": "Turks- und Caicosinseln",
+    "United States Virgin Islands": "Amerikanische Jungferninseln", "Vietnam Republic": "Südvietnam", "Yemen": "Jemen",
+    "Yemen DPR": "Südjemen", "Zaire": "Zaire",
 }
 
 
@@ -230,6 +243,15 @@ def build_national_lists():
             if h > a: wm_wins[t1] += 1
             elif a > h: wm_wins[t2] += 1
 
+    # Nur echte Verbandsmannschaften: Teams ohne ein einziges Spiel in WM, WM-Quali, Kontinental- oder Nations-Turnieren
+    # (Jersey, Katalonien, Sansibar, CONIFA-Teams ...) fallen heraus.
+    keys = ("FIFA World Cup", "UEFA Euro", "African Cup of Nations", "AFC Asian Cup", "Gold Cup", "CONCACAF Championship",
+            "Copa América", "Oceania Nations Cup", "OFC Nations Cup", "UEFA Nations League", "CONCACAF Nations League")
+    official = set()
+    for r in results:
+        if any(k in r["tournament"] for k in keys):
+            official.add(r["home_team"]); official.add(r["away_team"])
+
     wm_scorers, em_scorers = collections.Counter(), collections.Counter()
     for g in goals:
         if g["own_goal"] == "TRUE" or not g["scorer"] or g["scorer"] == "NA":
@@ -262,7 +284,8 @@ def build_national_lists():
         if typ == "nation":
             merged = collections.Counter()
             for k, v in vals.items():
-                merged[nation(k)] += v
+                if k in official:
+                    merged[nation(k)] += v
             vals = merged
         return dict(id=id_, title=title, competition=comp, difficulty=diff,
                     type=typ, unit=unit, period=period, source=src,

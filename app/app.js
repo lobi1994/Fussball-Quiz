@@ -1,6 +1,6 @@
 /* Oberfläche: Ein Handy wird reihum weitergegeben, Eingaben bleiben verdeckt. */
 (() => {
-  const VERSION = "0.6.0";
+  const VERSION = "0.7.0";
   const BUILD = "__BUILD__";   // wird beim Veröffentlichen durch die Commit-Kennung ersetzt (siehe .github/workflows/pages.yml)
   const buildLabel = BUILD.startsWith("__") ? "lokal" : BUILD;
   const G = window.Game;
@@ -306,7 +306,12 @@
   }
   async function shareLink(url, text) {
     if (navigator.share) { try { await navigator.share({ title: "Fußball-Quiz", text, url }); return "shared"; } catch (e) { if (e && e.name === "AbortError") return "aborted"; } }
-    try { await navigator.clipboard.writeText(url); return "copied"; } catch (e) { return "failed"; }
+    try { await navigator.clipboard.writeText(text ? text + " " + url : url); return "copied"; } catch (e) { return "failed"; }
+  }
+  /** Ergebnis-Knopf am Spielende: teilt den Text samt App-Link und meldet das Ergebnis in #share-res-msg. */
+  function shareResult(text) {
+    const m = document.getElementById("share-res-msg");
+    shareLink(appUrl(), text).then(r => { if (m) m.textContent = r === "copied" ? "Text und Link kopiert." : r === "failed" ? "Teilen nicht möglich." : ""; });
   }
   function shareScreen() {
     const url = appUrl();
@@ -514,6 +519,7 @@
       <p class="muted small-text">${esc(r.meta.period)} · Quelle: ${esc(r.list.source)}${r.list.license ? " · " + esc(r.list.license) : ""}</p>
       ${fin ? fin.bar : `<div class="actionbar"><button class="btn" id="next">Nächste Runde</button></div>`}`);
     const nx = root.querySelector("#next"); if (nx) nx.onclick = newRound;
+    const sr = root.querySelector("#share-res"); if (sr && fin) sr.onclick = () => shareResult(fin.text);
     const again = root.querySelector("#again"); if (again) again.onclick = startGame;
     const menu = root.querySelector("#menu"); if (menu) menu.onclick = () => setup();
     const ob = root.querySelector("#open-board"); if (ob) ob.onclick = () => boardScreen(S.rounds);
@@ -552,6 +558,8 @@
         <div class="label">Spiel vorbei</div>
         <h2 class="winner" id="winner" data-focus>${esc(title)}</h2>
         <p class="muted">${esc(sub)}</p>
+        <button class="btn ghost" id="share-res">Ergebnis teilen</button>
+        <p class="muted small-text" id="share-res-msg" role="status"></p>
       </section>
       ${solo ? "" : `<ol class="results standing" aria-label="Platzierung">${rows.map((x, i) => `
         <li class="result${x.place === 1 ? " best" : ""}" style="--i:${i}"><span class="place">${x.place}</span>
@@ -562,11 +570,14 @@
         <button class="btn" id="again">Nochmal (gleiche Einstellungen)</button>
         <button class="btn ghost" id="menu">Einstellungen</button>
       </div>`;
-    return { top, bar };
+    const text = G.resultText(S.mode === "leben"
+      ? { mode: "leben", rounds: S.rounds, names: G.alive(S.lives).length ? [nameOf(ids[0])] : [], draw: !G.alive(S.lives).length }
+      : { mode: "punkte", rounds: S.rounds, solo, names: G.winnersByPoints(S.totals).map(nameOf), points: S.totals[ids[0]] });
+    return { top, bar, text };
   }
 
   /* ---------- Start ---------- */
-  window.App = { roomStore, savedRoom, qrInto, shareLink, record, root, html, esc, hearts, TROPHY, logoSvg, UNIT, S, G, active, loadList, fit: () => { vvCleanup = fitToKeyboard(); }, setup: () => setup(), say, savedName, DIFFS, COMPS };
+  window.App = { appUrl: () => appUrl(), shareResult, roomStore, savedRoom, qrInto, shareLink, record, root, html, esc, hearts, TROPHY, logoSvg, UNIT, S, G, active, loadList, fit: () => { vvCleanup = fitToKeyboard(); }, setup: () => setup(), say, savedName, DIFFS, COMPS };
 
   async function init() {
     const vp = new URLSearchParams(location.search).get("vorschau");
