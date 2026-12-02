@@ -39,8 +39,8 @@ node tests/game.test.js                        # Spiellogik und Daten testen
 Die Version steht unten auf der Startseite („Version 0.2.0 · Build abc1234“). Die Versionsnummer steht in `app/app.js` (`VERSION`),
 die Build-Kennung (Commit) setzt der Workflow beim Veröffentlichen ein; lokal steht dort „lokal“. Bei Fehlern bitte beides nennen.
 
-## Mehrspieler (in Planung)
-Entwurf und Entscheidungen: `docs/mehrspieler-entwurf.md`. Die Online-Knöpfe auf der Startseite sind bereits da, aber blind
+## Mehrspieler (in Arbeit)
+Entwurf und Entscheidungen: `docs/mehrspieler-entwurf.md`. Die Spielregeln eines Raums stehen fertig und getestet in `app/room.js` (`node tests/room.test.js`), der Firebase-Anschluss und die Online-Bildschirme folgen. Einrichtung: `docs/firebase-einrichtung.md`, Sicherheitsregeln: `database.rules.json`. Die Online-Knöpfe auf der Startseite sind bereits da, aber blind
 geschaltet. Layout-Vorschau mit Beispieldaten: `?vorschau=lobby` (weitere: `gast`, `countdown`, `eingabe`, `warten`, `aufloesung`, `ende`).
 
 ## Offen

@@ -24,7 +24,9 @@ jobs:
       - uses: actions/checkout@v7
 
       - name: Tests
-        run: node tests/game.test.js
+        run: |
+          node tests/game.test.js
+          node tests/room.test.js
 
       # Die interne Fragenübersicht hat keinen Zugriffsschutz und gehört nicht auf die öffentliche Seite.
       - name: Build site (ohne fragen.html)

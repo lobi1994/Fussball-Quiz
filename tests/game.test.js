@@ -341,4 +341,15 @@ t("Auflösung: Verlust-Darstellung nur im Leben-Modus", () => {
   assert.ok(!/\$\{x\.loses \?/.test(src), "x.loses wird noch ungeschützt verwendet");
 });
 
+t("Firebase-Regeln: gültiges JSON, keine Schreibrechte außerhalb von rooms", () => {
+  const rules = JSON.parse(fs.readFileSync(path.join(__dirname, "..", "database.rules.json"), "utf8")).rules;
+  assert.strictEqual(rules[".read"], false);
+  assert.strictEqual(rules[".write"], false);
+  assert.deepStrictEqual(Object.keys(rules).filter(k => !k.startsWith(".")), ["rooms"]);
+  const room = rules.rooms.$code;
+  assert.ok(/auth != null/.test(room[".read"]), "Lesen nur angemeldet");
+  assert.ok(/!data\.exists\(\)/.test(room.round.claims.$key[".write"]), "Namen nur einmal beanspruchbar");
+  assert.ok(/auth\.uid === \$uid/.test(room.round.answers.$uid[".write"]), "Antwort nur für sich selbst");
+});
+
 console.log(`\n${n} Tests bestanden`);

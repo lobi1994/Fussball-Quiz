@@ -1,0 +1,35 @@
+{
+  "rules": {
+    ".read": false,
+    ".write": false,
+    "rooms": {
+      "$code": {
+        ".read": "auth != null",
+        ".write": "auth != null && ((!data.exists() && newData.child('host').val() === auth.uid) || data.child('host').val() === auth.uid)",
+        "host": {
+          ".write": "auth != null && data.exists() && root.child('rooms/' + $code + '/players/' + auth.uid).exists() && root.child('rooms/' + $code + '/players/' + data.val() + '/online').val() === false"
+        },
+        "players": {
+          "$uid": {
+            ".write": "auth != null && auth.uid === $uid && (data.exists() || root.child('rooms/' + $code + '/state').val() === 'lobby')",
+            ".validate": "newData.hasChildren(['name', 'joined', 'online', 'ready']) && newData.child('name').isString() && newData.child('name').val().length >= 1 && newData.child('name').val().length <= 20 && newData.child('online').isBoolean() && newData.child('ready').isBoolean()"
+          }
+        },
+        "round": {
+          "answers": {
+            "$uid": {
+              ".write": "auth != null && auth.uid === $uid && !data.exists()",
+              ".validate": "newData.hasChildren(['name', 'at']) && newData.child('name').isString() && newData.child('name').val().length <= 60"
+            }
+          },
+          "claims": {
+            "$key": {
+              ".write": "auth != null && !data.exists() && newData.val() === auth.uid",
+              ".validate": "newData.isString() && $key.length <= 60"
+            }
+          }
+        }
+      }
+    }
+  }
+}
