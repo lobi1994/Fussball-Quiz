@@ -309,6 +309,7 @@ def build_national_lists():
 
 
 SKIPPED = []
+MERGED = []
 
 
 def accept(l):
@@ -520,7 +521,7 @@ def build_worldcup_lists():
 # ---------- Europapokal-Vereine (openfootball, gemeinfrei) ----------
 EURO_RX = re.compile(r"^\s+(?:\d{2}:\d{2}\s+)?(.+?\(([A-Z]{2,3})\))\s+v\s+(.+?\(([A-Z]{2,3})\))\s+(\d+-\d+.*)$")
 EURO_STOP = {"fc", "cf", "sc", "ac", "afc", "fk", "sk", "sv", "ss", "us", "ud", "cd", "rcd", "rc", "club", "de",
-             "calcio", "clube", "nk", "bk", "if", "ff"}
+             "calcio", "clube", "nk", "bk", "if", "ff", "royale"}
 
 
 def euro_score(rest):
@@ -543,12 +544,13 @@ def euro_key(name, country):
 
 
 def build_europa_lists():
-    out = []
+    """Champions, Europa und Conference League. Vereinsnamen werden über alle drei Wettbewerbe gemeinsam
+    vereinheitlicht (sonst steht derselbe Verein unter zwei Namen im Auswahlfeld)."""
     spec = {"cl": ("CL", "Champions League", 2), "el": ("EL", "Europa League", 3), "conf": ("CONF", "Conference League", 3)}
-    for comp, (code, label, diff) in spec.items():
-        gf, wins = collections.Counter(), collections.Counter()
-        variants = {}                                  # key -> {display: letzte Saison}
-        seasons = []
+    variants = {}                                      # key -> {Schreibweise: letzte Saison}
+    data = {}                                          # comp -> (gf, wins, seasons)
+    for comp in spec:
+        gf, wins, seasons = collections.Counter(), collections.Counter(), []
         for f in sorted(glob.glob(os.path.join(RAW, "europa", f"{comp}-*.txt"))):
             season = os.path.basename(f)[len(comp) + 1:-4]
             seasons.append(season)
@@ -563,24 +565,61 @@ def build_europa_lists():
                     raw = re.sub(r"\s*\([A-Z]{2,3}\)$", "", t)
                     disp = euro_display(raw, c)
                     k = euro_key(disp, c)
-                    variants.setdefault(k, {})[disp] = season
+                    variants.setdefault(k, {})[disp] = max(season, variants.get(k, {}).get(disp, ""))
                     teams.append(k)
                 gf[teams[0]] += a; gf[teams[1]] += b
                 if a > b: wins[teams[0]] += 1
                 elif b > a: wins[teams[1]] += 1
+        data[comp] = (gf, wins, seasons)
+    show = {k: max(v, key=lambda d: (v[d], -len(d))) for k, v in variants.items()}   # jüngste Schreibweise
+    out = []
+    for comp, (code, label, diff) in spec.items():
+        gf, wins, seasons = data[comp]
         if not seasons:
             continue
-        show = {k: max(v, key=lambda d: (v[d], -len(d))) for k, v in variants.items()}
         span = f'{seasons[0].replace("-", "/")}–{seasons[-1].replace("-", "/")}'
         src = "openfootball/champions-league (gemeinfrei)"
         note = ("Nur Gruppenphase und K.-o.-Runde, ohne Qualifikation. Spiele nach Verlängerung zählen mit "
                 "dem Endstand, ein Elfmeterschießen gilt als Unentschieden.")
-        for key, vals, what, wnote in (("tore", gf, "die meisten Tore erzielt", ""),
-                                       ("siege", wins, "die meisten Spiele gewonnen", "")):
+        for key, vals, what in (("tore", gf, "die meisten Tore erzielt"), ("siege", wins, "die meisten Spiele gewonnen")):
             out.append(make(f"{comp}-{key}", f"{label}: Meiste {key.capitalize()} ({span})", code, diff, "club", key, span,
                             f"Welcher Verein hat in der {label} (Saisons {span}) {what}?", note, src,
                             {show[k]: v for k, v in vals.items()}))
     return out
+
+
+# ---------- einheitliche Schreibweise über alle Listen ----------
+SUFFIX = re.compile(r"\s*(\([^)]*\))$")
+
+
+def canonicalize(lists):
+    """Gleicher Name nach Normierung (Akzente, Bindestrich, Großschreibung) = gleiche Person bzw. gleicher Verein.
+    Alle Listen bekommen dieselbe Schreibweise, damit das Auswahlfeld keine Doppelgänger zeigt und die Antwort
+    nicht an der Schreibweise scheitert. Innerhalb einer Liste steht jede Person nur einmal, deshalb bleibt eine
+    Gruppe unverändert, wenn zwei ihrer Namen in derselben Liste vorkommen (verschiedene Personen)."""
+    groups = collections.defaultdict(lambda: collections.defaultdict(set))   # (typ, key) -> {basis: Listen}
+    for l in lists:
+        for e in l["entries"]:
+            base = SUFFIX.sub("", e[0])
+            groups[(l["type"], norm_key(base))][base].add(l["id"])
+    canon, merged = {}, []
+    for gk, spellings in groups.items():
+        if len(spellings) < 2:
+            continue
+        in_one_list = collections.Counter(i for ids in spellings.values() for i in ids)
+        if any(c > 1 for c in in_one_list.values()):
+            continue                                  # verschiedene Personen mit ähnlichem Namen
+        best = max(spellings, key=lambda b: (sum(ord(c) > 127 for c in b), len(spellings[b]), b.count("-"), len(b), b))
+        for b in spellings:
+            canon[(gk[0], b)] = best
+        merged.append((gk[0], sorted(spellings), best))
+    for l in lists:
+        for e in l["entries"]:
+            m = SUFFIX.search(e[0]); base = SUFFIX.sub("", e[0])
+            new = canon.get((l["type"], base))
+            if new and new != base:
+                e[0] = new + (" " + m.group(1) if m else "")
+    return merged
 
 
 def main():
@@ -591,6 +630,7 @@ def main():
     # Nachname oder Initiale ("Reus", "A. Kramaric"), das taugt nicht für ein Namensquiz.
     new = (build_wikipedia_lists() + build_worldcup_lists() + build_europa_lists())
     lists = build_club_lists() + [l for l in build_national_lists() + new if accept(l)]
+    MERGED.extend(canonicalize(lists))
     index, pool = [], {"club": set(), "nation": set(), "player": set()}
     for l in lists:
         with open(os.path.join(OUT, l["id"] + ".json"), "w", encoding="utf-8") as fh:
@@ -606,6 +646,8 @@ def main():
         print(f'{i["id"]:18} {i["length"]:4}  {i["title"]}')
     for s in SKIPPED:
         print("ÜBERSPRUNGEN", s)
+    for typ, variants, best in MERGED:
+        print(f"VEREINHEITLICHT ({typ}): {variants} -> {best!r}")
 
 
 if __name__ == "__main__":

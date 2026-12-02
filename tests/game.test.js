@@ -217,4 +217,21 @@ t("Vereins-, Nations- und Spielernamen: keine Dopplungen derselben Person durch 
   assert.ok(names.nation.includes("Deutschland") && !names.nation.includes("Germany"));
 });
 
+t("Keine Schreibvarianten derselben Person/desselben Vereins im Auswahlfeld", () => {
+  // Gleicher Name nach Normierung (Akzente, Bindestrich, Groß-/Kleinschreibung) darf pro Typ nur einmal vorkommen.
+  const names = JSON.parse(fs.readFileSync(path.join(__dirname, "..", "app", "data", "names.json"), "utf8"));
+  for (const [typ, list] of Object.entries(names)) {
+    const seen = new Map();
+    for (const n of list) {
+      const base = n.replace(/\s*\([^)]*\)$/, "");
+      const k = G.norm(base);
+      assert.ok(!seen.has(k) || seen.get(k) === n, `${typ}: Variante "${n}" und "${seen.get(k)}"`);
+      seen.set(k, n);
+    }
+  }
+  const names2 = names.club;
+  assert.ok(names2.includes("Galatasaray SK") && !names2.includes("Galatasaray"));
+  assert.ok(names.player.includes("Eusébio") && !names.player.includes("Eusebio"));
+});
+
 console.log(`\n${n} Tests bestanden`);
