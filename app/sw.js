@@ -1,5 +1,5 @@
 /* Offline-Cache: App-Dateien und Ranglisten. Version erhöhen, wenn sich Dateien ändern. */
-const VERSION = "rangquiz-v10";
+const VERSION = "rangquiz-v11";
 const SHELL = ["./", "index.html", "style.css", "game.js", "app.js", "manifest.webmanifest", "icon.svg",
                "data/index.json", "data/names.json"];
 
@@ -15,7 +15,8 @@ self.addEventListener("activate", e => {
 // Netz zuerst (immer die aktuelle Fassung), Treffer werden mitgecacht; ohne Netz kommt die Datei aus dem Cache.
 self.addEventListener("fetch", e => {
   if (e.request.method !== "GET") return;
-  e.respondWith(fetch(e.request).then(res => {
+  // cache: "no-cache" = beim Server nachfragen (günstig per ETag), nicht den 10-Minuten-Zwischenspeicher von GitHub Pages nutzen
+  e.respondWith(fetch(e.request.url, { cache: "no-cache" }).then(res => {
     if (res.ok && new URL(e.request.url).origin === location.origin) {
       const copy = res.clone();
       caches.open(VERSION).then(c => c.put(e.request, copy));
