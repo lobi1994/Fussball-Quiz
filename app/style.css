@@ -52,3 +52,16 @@ summary { cursor: pointer; min-height: 32px; }
 .sources { margin-top: 28px; }
 .sources a { color: var(--accent); }
 .sources ul { padding-left: 1.2em; }
+
+/* Eingabeansicht: passt sich dem sichtbaren Bereich über der Tastatur an (--vvh/--vvtop kommen aus app.js) */
+.inputscreen { position: fixed; left: 0; right: 0; top: var(--vvtop, 0px); height: var(--vvh, 100dvh);
+  max-width: 520px; margin: 0 auto; padding: max(8px, env(safe-area-inset-top)) 16px 8px;
+  display: flex; flex-direction: column; background: var(--bg); z-index: 10; overflow: hidden; }
+.inputscreen .card.compact { margin: 0 0 8px; padding: 10px 12px; }
+.inputscreen .qtext { margin-top: 6px; font-size: .95rem; line-height: 1.3; }
+.inputscreen .accent { color: var(--accent); font-size: 1.25rem; }
+.inputscreen .who { font-weight: 600; margin: 2px 0 6px; }
+.inputscreen .btn { margin-top: 8px; min-height: 48px; }
+.inputscreen .warn { margin: 6px 0 0; min-height: 0; }
+.inputscreen .sugg { flex: 1 1 auto; min-height: 0; overflow-y: auto; margin-top: 8px; -webkit-overflow-scrolling: touch; }
+.inputscreen .sugg button { min-height: 46px; margin-bottom: 6px; }

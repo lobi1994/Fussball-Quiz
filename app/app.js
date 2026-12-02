@@ -19,7 +19,24 @@
 
   const esc = s => String(s).replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
   const hearts = n => "❤".repeat(n) + "<span class='muted'>" + "♡".repeat(Math.max(0, G.LIVES - n)) + "</span>";
-  const html = h => { root.innerHTML = h; window.scrollTo(0, 0); };
+  let vvCleanup = null;
+  const html = h => {
+    if (vvCleanup) { vvCleanup(); vvCleanup = null; }
+    root.innerHTML = h; window.scrollTo(0, 0);
+  };
+
+  /** Hält die Eingabeansicht im sichtbaren Bereich über der Handy-Tastatur (visualViewport). */
+  function fitToKeyboard() {
+    const v = window.visualViewport;
+    if (!v) return null;
+    const st = document.documentElement.style;
+    const set = () => { st.setProperty("--vvh", v.height + "px"); st.setProperty("--vvtop", v.offsetTop + "px"); };
+    set(); v.addEventListener("resize", set); v.addEventListener("scroll", set);
+    return () => {
+      v.removeEventListener("resize", set); v.removeEventListener("scroll", set);
+      st.removeProperty("--vvh"); st.removeProperty("--vvtop");
+    };
+  }
   const best = {
     get: n => +localStorage.getItem("rq-best-" + n) || null,
     set: (n, v) => localStorage.setItem("rq-best-" + n, String(v)),
@@ -152,6 +169,18 @@
     </div>`;
   }
 
+  /** Platzsparender Kopf für die Eingabe: Etikett, gesuchter Platz und die Frage in kleiner Schrift. */
+  function compactHeader() {
+    const m = S.round.list;
+    return `<div class="card compact">
+      <div class="row" style="justify-content:space-between">
+        <span class="badge">${esc(m.subject.toUpperCase())}</span>
+        <span>Gesucht: <strong class="accent">Platz ${S.round.target}</strong></span>
+      </div>
+      <div class="qtext">${esc(m.question)}</div>
+    </div>`;
+  }
+
   const status = id => S.mode === "leben"
     ? `<span class="hearts">${hearts(S.lives[id])}</span>`
     : `<span class="muted">${S.totals[id]} Punkte bisher</span>`;
@@ -172,18 +201,21 @@
   function input(id) {
     const r = S.round, type = r.list.type;
     let chosen = null;
-    html(`${header()}
-      <h2>${esc(nameOf(id))}: ${esc(r.list.ask)}</h2>
+    html(`<div class="inputscreen">
+      ${compactHeader()}
+      <label class="who" for="q">${esc(nameOf(id))}: ${esc(r.list.ask)}</label>
       <input type="text" id="q" placeholder="${type === "player" ? "Nachname tippen" : "Name tippen"}"
-             autocomplete="off" autocapitalize="off" spellcheck="false">
-      <ul class="sugg" id="sugg"></ul>
+             autocomplete="off" autocapitalize="off" spellcheck="false" enterkeyhint="done">
+      <button class="btn" id="ok" disabled>Bestätigen</button>
       <p class="warn" id="warn"></p>
-      <button class="btn" id="ok" disabled>Bestätigen</button>`);
+      <ul class="sugg" id="sugg"></ul>
+    </div>`);
+    vvCleanup = fitToKeyboard();
     const q = root.querySelector("#q"), sugg = root.querySelector("#sugg"),
           ok = root.querySelector("#ok"), warn = root.querySelector("#warn");
     q.focus();
     const draw = () => {
-      const hits = G.search(S.names[type], type, q.value, 6);
+      const hits = G.search(S.names[type], type, q.value, 8);
       sugg.innerHTML = hits.map(n => `<li><button data-n="${esc(n)}" aria-pressed="${n === chosen}">${esc(n)}</button></li>`).join("");
       sugg.querySelectorAll("button").forEach(b => b.onclick = () => {
         chosen = b.dataset.n; warn.textContent = ""; ok.disabled = false; draw();
