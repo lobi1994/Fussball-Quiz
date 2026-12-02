@@ -2,12 +2,19 @@
   "rules": {
     ".read": false,
     ".write": false,
+    "roomIndex": {
+      ".read": "auth != null",
+      "$code": {
+        ".write": "auth != null && ((!data.exists() && root.child('rooms/' + $code + '/host').val() === auth.uid) || (data.exists() && (!root.child('rooms/' + $code).exists() || data.val() < now - 86400000)))",
+        ".validate": "newData.isNumber()"
+      }
+    },
     "rooms": {
       "$code": {
         ".read": "auth != null",
-        ".write": "auth != null && ((!data.exists() && newData.child('host').val() === auth.uid) || data.child('host').val() === auth.uid)",
+        ".write": "auth != null && ((!data.exists() && newData.child('host').val() === auth.uid) || data.child('host').val() === auth.uid || data.child('created').val() < now - 86400000)",
         "host": {
-          ".write": "auth != null && data.exists() && root.child('rooms/' + $code + '/players/' + auth.uid).exists() && root.child('rooms/' + $code + '/players/' + data.val() + '/online').val() === false"
+          ".write": "auth != null && data.exists() && root.child('rooms/' + $code + '/players/' + auth.uid).exists() && (root.child('rooms/' + $code + '/players/' + data.val() + '/online').val() === false || (root.child('rooms/' + $code + '/hostBeat').exists() && root.child('rooms/' + $code + '/hostBeat').val() < now - 12000))"
         },
         "players": {
           "$uid": {

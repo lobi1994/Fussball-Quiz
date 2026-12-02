@@ -1,6 +1,6 @@
 /* Oberfläche: Ein Handy wird reihum weitergegeben, Eingaben bleiben verdeckt. */
 (() => {
-  const VERSION = "0.5.0";
+  const VERSION = "0.6.0";
   const BUILD = "__BUILD__";   // wird beim Veröffentlichen durch die Commit-Kennung ersetzt (siehe .github/workflows/pages.yml)
   const buildLabel = BUILD.startsWith("__") ? "lokal" : BUILD;
   const G = window.Game;
@@ -219,6 +219,11 @@
       <ul class="small-text muted">${items}<li>QR-Codes: qrcode-generator von Kazuhiko Arase · Lizenz: MIT</li></ul></details>`;
   }
 
+  /** Merkt sich den Raum für den Wiedereintritt: auf echten Geräten dauerhaft (12 Stunden gültig), auf localhost pro Tab. */
+  const roomStore = ["localhost", "127.0.0.1"].includes(location.hostname) ? sessionStorage : localStorage;
+  const savedRoom = () => {
+    try { const v = JSON.parse(roomStore.getItem("rq-room")); return v && v.code && Date.now() - (v.at || 0) < 12 * 3600e3 ? v : null; } catch (e) { return null; }
+  };
   const savedName = () => localStorage.getItem("rq-name") || "";
 
   /** Lädt Firebase-Anschluss und Online-Bildschirme erst, wenn sie gebraucht werden. */
@@ -561,7 +566,7 @@
   }
 
   /* ---------- Start ---------- */
-  window.App = { qrInto, shareLink, record, root, html, esc, hearts, TROPHY, logoSvg, UNIT, S, G, active, loadList, fit: () => { vvCleanup = fitToKeyboard(); }, setup: () => setup(), say, savedName, DIFFS, COMPS };
+  window.App = { roomStore, savedRoom, qrInto, shareLink, record, root, html, esc, hearts, TROPHY, logoSvg, UNIT, S, G, active, loadList, fit: () => { vvCleanup = fitToKeyboard(); }, setup: () => setup(), say, savedName, DIFFS, COMPS };
 
   async function init() {
     const vp = new URLSearchParams(location.search).get("vorschau");
@@ -586,7 +591,7 @@
       if (invite.length === 4) {                              // Einladungslink: Online-Bereich öffnen, Code eintragen
         S.onlineOpen = true; setup();
         root.querySelector("#on-code").value = invite; root.querySelector(savedName() ? "#on-join" : "#on-name").focus();
-      } else if (sessionStorage.getItem("rq-room")) {          // Seite neu geladen mitten im Online-Spiel: wieder eintreten
+      } else if (savedRoom()) {                                  // App neu geöffnet mitten im Online-Spiel: wieder eintreten
         loadOnline().then(O => O.resume()).catch(() => {});
       }
     } catch (e) {

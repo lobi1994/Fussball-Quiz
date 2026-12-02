@@ -356,7 +356,7 @@ t("Firebase-Regeln: gültiges JSON, keine Schreibrechte außerhalb von rooms", (
   const rules = JSON.parse(fs.readFileSync(path.join(__dirname, "..", "database.rules.json"), "utf8")).rules;
   assert.strictEqual(rules[".read"], false);
   assert.strictEqual(rules[".write"], false);
-  assert.deepStrictEqual(Object.keys(rules).filter(k => !k.startsWith(".")), ["rooms"]);
+  assert.deepStrictEqual(Object.keys(rules).filter(k => !k.startsWith(".")).sort(), ["roomIndex", "rooms"]);
   const room = rules.rooms.$code;
   assert.ok(/auth != null/.test(room[".read"]), "Lesen nur angemeldet");
   assert.ok(/!data\.exists\(\)/.test(room.round.claims.$key[".write"]), "Namen nur einmal beanspruchbar");
@@ -410,6 +410,24 @@ t("QR-Code: die Bibliothek erzeugt für den App-Link eine gültige Matrix", () =
   let dark = 0; for (let r = 0; r < n; r++) for (let c = 0; c < n; c++) if (q.isDark(r, c)) dark++;
   assert.ok(dark > n * n * 0.3 && dark < n * n * 0.7, "Anteil dunkler Module " + dark);
   assert.ok(/<svg/.test(q.createSvgTag({ cellSize: 4, margin: 0, scalable: true })));
+});
+
+t("Zuverlässigkeit: Host-Übernahme per Herzschlag, Raumverzeichnis, dauerhafte Anmeldung, Bildschirm wach", () => {
+  const rules = JSON.parse(fs.readFileSync(path.join(__dirname, "..", "database.rules.json"), "utf8")).rules;
+  const host = rules.rooms.$code.host[".write"];
+  assert.ok(/online'\)\.val\(\) === false/.test(host) && /hostBeat/.test(host) && /now - 12000/.test(host), "Host-Übernahme über Herzschlag");
+  assert.ok(/hostBeat'\)\.exists\(\)/.test(host), "kein Vergleich mit leerem Herzschlag");
+  assert.ok(/now - 86400000/.test(rules.rooms.$code[".write"]), "alte Räume dürfen aufgeräumt werden");
+  assert.ok(/now - 86400000/.test(rules.roomIndex.$code[".write"]) && /auth != null/.test(rules.roomIndex[".read"]));
+  const net = fs.readFileSync(path.join(__dirname, "..", "app", "net.js"), "utf8");
+  assert.ok(/browserLocalPersistence/.test(net) && /dev \? Au\.browserSessionPersistence/.test(net), "dauerhaft auf Geräten, pro Tab nur auf localhost");
+  assert.ok(/beat\(\)/.test(net) && /serverTimestamp/.test(net) && /async function cleanup/.test(net) && /roomIndex/.test(net));
+  const on = fs.readFileSync(path.join(__dirname, "..", "app", "online.js"), "utf8");
+  assert.ok(/navigator\.wakeLock\.request\("screen"\)/.test(on) && /visibilitychange/.test(on), "Bildschirm wach halten");
+  assert.ok(/takeoverCheck\(\)/.test(on) && /R\.hostCandidate\(room, N\.now\(\)\)/.test(on), "Übernahme prüft die Zeit");
+  assert.ok(/A\.roomStore/.test(on) && /A\.savedRoom\(\)/.test(on), "Wiedereintritt über dauerhaften Speicher");
+  const app = fs.readFileSync(path.join(__dirname, "..", "app", "app.js"), "utf8");
+  assert.ok(/12 \* 3600e3/.test(app), "gemerkter Raum läuft nach 12 Stunden ab");
 });
 
 console.log(`\n${n} Tests bestanden`);

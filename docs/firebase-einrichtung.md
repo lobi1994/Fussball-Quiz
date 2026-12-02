@@ -45,6 +45,9 @@ Die App lädt das Analytics-Modul nicht, es werden also keine Besucherdaten geme
 Zum Trennen: **Projekteinstellungen → Integrationen → Google Analytics** („Project settings → Integrations"). Die Menünamen
 der Konsole ändern sich gelegentlich.
 
+## Regeln später aktualisieren
+Ändern sich die Regeln (Datei `database.rules.json`), den gesamten Inhalt wie in Schritt 4 erneut einfügen und **Veröffentlichen** drücken. Die App bleibt bis dahin spielbar, neue Funktionen (z. B. die Übernahme bei ausbleibendem Herzschlag) greifen aber erst mit den neuen Regeln.
+
 ## Danach
 Ich baue den Firebase-Anschluss und die Online-Bildschirme. Beim ersten Test brauchen wir zwei Handys (oder ein Handy und
 einen Computer). Die Regeln prüfen wir dabei gemeinsam: In der Konsole unter **Regeln → Regel-Playground** (englisch „Rules Playground") lassen sich

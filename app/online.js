@@ -4,12 +4,30 @@
   const esc = A.esc;
   let room = null, off = null, hostTimer = null, tickTimer = null;
   let curKey = null, renderToken = 0, busy = false, myName = "", qrOpen = false, lastScored = null;
+  let beatTimer = null, claiming = false, frozen = false, wake = null;
   const used = new Set();                                  // schon gezogene Fragen dieses Spiels (nur beim Host)
 
   const me = () => N.uid();
   const vals = x => (Array.isArray(x) ? x : x && typeof x === "object" ? Object.values(x) : []);
   const nm = id => (room && room.players && room.players[id] ? room.players[id].name : "?");
-  const sess = { set: (code, name) => sessionStorage.setItem("rq-room", JSON.stringify({ code, name })), clear: () => sessionStorage.removeItem("rq-room") };
+  const sess = { set: (code, name) => A.roomStore.setItem("rq-room", JSON.stringify({ code, name, at: Date.now() })), clear: () => A.roomStore.removeItem("rq-room") };
+
+  /** Bildschirm wach halten, solange man im Raum ist (wo der Browser das kann; sonst Hinweis in der Lobby). */
+  async function keepAwake(on) {
+    try {
+      if (on) {
+        if (!wake && navigator.wakeLock && document.visibilityState === "visible") {
+          wake = await navigator.wakeLock.request("screen");
+          wake.addEventListener("release", () => { wake = null; });
+        }
+      } else if (wake) { const w = wake; wake = null; await w.release(); }
+    } catch (e) { wake = null; }
+  }
+  document.addEventListener("visibilitychange", () => {
+    if (document.visibilityState !== "visible" || !room) return;
+    keepAwake(true);
+    if (room.host === me()) N.beat().catch(() => {});          // zurück im Vordergrund: sofort wieder "ich lebe" melden
+  });
 
   /* ---------- Einstieg ---------- */
   async function create(name, settings) {
@@ -23,8 +41,8 @@
     return res;
   }
   async function resume() {
-    let s = null; try { s = JSON.parse(sessionStorage.getItem("rq-room")); } catch (e) { /* egal */ }
-    if (!s) return;
+    const s = A.savedRoom();
+    if (!s) { sess.clear(); return; }
     const res = await N.joinRoom(s.code, s.name);
     if (res.ok) begin(res.code, s.name); else sess.clear();
   }
@@ -35,10 +53,13 @@
     off = N.watch(onRoom);
     hostTimer = setInterval(hostTick, 500);
     tickTimer = setInterval(tick, 250);
+    beatTimer = setInterval(() => { if (room && room.host === me() && !frozen) N.beat().catch(() => {}); }, 3000);
+    keepAwake(true);
   }
   function stop() {
     if (off) { off(); off = null; }
-    clearInterval(hostTimer); clearInterval(tickTimer);
+    clearInterval(hostTimer); clearInterval(tickTimer); clearInterval(beatTimer);
+    keepAwake(false); claiming = false;
     room = null; curKey = null; renderToken++; sess.clear();
   }
   function endSession(msg) {
@@ -50,7 +71,7 @@
   function onRoom(r, err) {
     if (!r) { if (room || err) endSession(err ? "Die Verbindung zum Raum ist abgebrochen." : "Der Raum wurde beendet."); else endSession("Diesen Raum gibt es nicht mehr."); return; }
     room = r;
-    if (R.hostCandidate(room) === me()) N.claimHost().catch(() => {});      // der bisherige Host ist weg: ich übernehme
+    takeoverCheck();
     render();
   }
 
@@ -72,8 +93,16 @@
     await N.update(R.startRoundPatch(room, N.now(), { listId: meta.id, target: G.drawRank(list) }));
     return true;
   }
+  /** Der Host ist weg (offline oder Herzschlag bleibt aus)? Dann übernimmt, wer am längsten dabei ist. */
+  function takeoverCheck() {
+    if (!room || claiming || frozen || R.hostCandidate(room, N.now()) !== me()) return;
+    claiming = true;
+    N.claimHost().then(() => N.beat()).catch(() => {}).finally(() => setTimeout(() => { claiming = false; }, 3000));
+  }
   async function hostTick() {
-    if (!room || busy || room.host !== me()) return;
+    if (!room || frozen) return;
+    if (room.host !== me()) { takeoverCheck(); return; }                  // Herzschlag-Prüfung läuft auch ohne neue Daten
+    if (busy) return;
     const step = R.hostStep(room, N.now());
     if (!step) return;
     busy = true;
@@ -172,7 +201,8 @@
       <section class="panel" aria-labelledby="h-pl"><h2 class="label" id="h-pl">Spieler (${ids.length} von ${R.MAX_PLAYERS})</h2>
         <ul class="plist">${ids.map(id => `<li><span class="dot ${room.players[id].online !== false ? "on" : ""}" aria-hidden="true"></span>${esc(nm(id))}${id === room.host ? ' <span class="tag">Host</span>' : ""}${id === me() ? ' <span class="muted">(du)</span>' : ""}${room.players[id].online === false ? ' <span class="muted">offline</span>' : ""}</li>`).join("")}</ul></section>
       <section class="panel"><h2 class="label">Einstellungen</h2>
-        <p class="small-text" style="margin:0">Modus: ${esc(modeText())} · Zeitlimit: ${esc(limitText())}<br>${n} Ranglisten passen zur Auswahl</p></section>
+        <p class="small-text" style="margin:0">Modus: ${esc(modeText())} · Zeitlimit: ${esc(limitText())}<br>${n} Ranglisten passen zur Auswahl</p>
+        ${navigator.wakeLock ? "" : '<p class="muted small-text" style="margin:10px 0 0">Tipp: Dieses Gerät kann den Bildschirm nicht selbst wach halten. Lass es während des Spiels entsperrt, sonst kann die Runde stocken.</p>'}</section>
       <div class="actionbar">
         ${host ? `<p class="warn" id="warn" role="alert">${onlineCount < 2 ? "Mindestens 2 Spieler nötig." : n ? "" : "Keine Rangliste passt zur Auswahl."}</p>
           <button class="btn" id="startgame" ${onlineCount < 2 || !n ? "disabled" : ""}>Spiel starten</button>`
@@ -343,6 +373,9 @@
   }
 
   /** Zustand für Tests und Fehlersuche (zeigt keine Spielinhalte, nur Rollen). */
-  const state = () => room ? { code: N.code(), host: room.host, me: me(), state: room.state, round: room.round ? room.round.n : 0 } : null;
-  window.Online = { create, join, resume, state };
+  const state = () => room ? { code: N.code(), host: room.host, me: me(), state: room.state, round: room.round ? room.round.n : 0,
+    beatAge: room.hostBeat ? N.now() - room.hostBeat : null, wake: !!wake, frozen } : null;
+  /** Nur für Tests: lässt den Host "einfrieren" (kein Herzschlag, keine Steuerung), wie ein gesperrtes Handy. */
+  const freeze = v => { frozen = !!v; };
+  window.Online = { create, join, resume, state, freeze };
 })();

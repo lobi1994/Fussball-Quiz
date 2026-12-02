@@ -18,6 +18,7 @@
   const NAME_MAX = 20;
   const COUNTDOWN_MS = 3500;     // 3, 2, 1 nachdem alle "bereit" gedrückt haben
   const STRAGGLER_MS = 30000;    // fehlt nur noch einer: so lange hat er noch
+  const HOST_STALE_MS = 12000;   // so lange darf der Herzschlag des Hosts ausbleiben, bevor ein anderer übernimmt
   const GRACE_MS = 1500;         // Puffer für Verzögerung im Netz, bevor aufgelöst wird
   const LIMITS = [0, 15, 30, 60];
   const ROUNDS = [5, 10, 15, 20];
@@ -182,11 +183,15 @@
     return patch;
   }
 
-  /** Verlässt der Host den Raum, übernimmt der am längsten dabeiseiende Spieler, der online ist. */
-  function hostCandidate(room) {
-    if (isOnline(room, room.host)) return null;
-    const c = playerIds(room).find(id => isOnline(room, id));
-    return c && c !== room.host ? c : null;
+  /** Der Host ist nicht mehr da: offline, oder sein Herzschlag (hostBeat, Serverzeit) blieb aus, z. B. Handy gesperrt
+   *  oder App im Hintergrund, obwohl die Verbindung noch offen wirkt. `now` (Serverzeit) ist optional. */
+  const hostGone = (room, now) => !isOnline(room, room.host) ||
+    (now != null && room.hostBeat > 0 && now - room.hostBeat > HOST_STALE_MS);
+
+  /** Wer soll Host werden? Der am längsten dabeiseiende Spieler, der online ist; null, solange der Host noch da ist. */
+  function hostCandidate(room, now) {
+    if (!hostGone(room, now)) return null;
+    return playerIds(room).find(id => id !== room.host && isOnline(room, id)) || null;
   }
 
   /* ---------- Was soll die Oberfläche zeigen? ---------- */
@@ -208,7 +213,7 @@
   }
 
   return {
-    MAX_PLAYERS, NAME_MAX, COUNTDOWN_MS, STRAGGLER_MS, GRACE_MS, LIMITS, ROUNDS,
+    MAX_PLAYERS, NAME_MAX, COUNTDOWN_MS, STRAGGLER_MS, GRACE_MS, HOST_STALE_MS, hostGone, LIMITS, ROUNDS,
     playerIds, activeIds, pendingIds, claimKey, validName, applyPatch,
     newRoom, canJoin, joinPatch, startRoundPatch, isOpen, tryAnswer, hostStep, resolvePatch, hostCandidate, phaseFor,
   };

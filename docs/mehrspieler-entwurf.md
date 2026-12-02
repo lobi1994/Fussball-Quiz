@@ -64,13 +64,13 @@ Die Ranglisten selbst bleiben statische Dateien in der App. Die Datenbank enthä
 1. **Verdeckte Eingabe ist nur „auf Ehrenwort".** Wer die Browser-Entwicklerwerkzeuge öffnet, kann die Daten der anderen Spieler
    in der Datenbank lesen. Unter Freunden vertretbar. Später möglich: Antworten erst als Hash senden und erst nach Rundenende
    aufdecken (Commit-Reveal). Das verträgt sich nicht ganz mit „wer zuerst bestätigt, behält den Namen", deshalb nicht im ersten Schritt.
-2. **Host verlässt das Spiel.** Der Spieler, der am längsten dabei ist, übernimmt automatisch (alle Handys können rechnen).
+2. **Host verlässt das Spiel oder sein Handy sperrt sich.** Der Host schreibt alle 3 Sekunden einen Herzschlag (`hostBeat`, Serverzeit). Bleibt er länger als 12 Sekunden aus, oder ist der Host offline, übernimmt der Spieler, der am längsten dabei ist (alle Handys können rechnen). Zusätzlich halten die Handys den Bildschirm wach (Screen Wake Lock), wo der Browser es erlaubt.
 3. **Verbindungsabbruch.** Das Handy meldet sich bei Rückkehr an und holt den Zustand. Wer zu lange offline ist, wird in der
    Runde übersprungen (Punkte-Modus: Höchststrafe; Leben-Modus: wie keine Antwort, also Platz Länge+1).
 4. **Missbrauch von außen.** Der Firebase-Schlüssel steht im öffentlichen Code (das ist bei Firebase normal). Der Schutz liegt in den
    Regeln. Optional: App Check, damit nur die echte Seite zugreifen darf.
 5. **Datenschutz.** Firebase (Google) verarbeitet IP-Adresse und Anzeigenamen. Kurzer Hinweis in der App („Quellen und Lizenzen"-Bereich).
-   Räume und Spieler werden nach dem Spiel gelöscht, alte Räume (älter als 24 h) räumt der nächste Host beim Anlegen auf.
+   Räume werden gelöscht, wenn der letzte Spieler geht. Alte Räume (älter als 24 h) räumt jeder auf, der einen neuen Raum anlegt: Dafür gibt es das Verzeichnis `roomIndex/<Code>` (nur Zeitstempel). Die Raumliste selbst ist nicht lesbar.
 
 ## 7. Technische Umsetzung (ohne Build-Werkzeug)
 

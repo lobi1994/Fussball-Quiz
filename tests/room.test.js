@@ -223,4 +223,19 @@ t("Anzeige-Phasen: Eingabe, Warten mit Restzeit, Auflösung, Ende", () => {
   assert.deepStrictEqual(R.phaseFor(R.applyPatch(room, { state: "over" }), "h", at + 5), { phase: "over" });
 });
 
+t("Host-Wechsel durch ausbleibenden Herzschlag (Handy gesperrt, Verbindung wirkt noch offen)", () => {
+  let room = lobby({}, ["Anna", "Ben", "Chris"]);
+  room = R.applyPatch(room, { hostBeat: T0 });
+  assert.strictEqual(R.hostCandidate(room, T0 + 5000), null);                          // Herzschlag frisch
+  assert.strictEqual(R.hostCandidate(room, T0 + R.HOST_STALE_MS), null);               // genau an der Grenze noch nicht
+  assert.strictEqual(R.hostCandidate(room, T0 + R.HOST_STALE_MS + 1), "p1");           // ausgeblieben: der Nächste übernimmt
+  assert.strictEqual(R.hostCandidate(room), null);                                      // ohne Zeitangabe zählt nur "online"
+  const noBeat = R.applyPatch(room, { hostBeat: null });
+  assert.strictEqual(R.hostCandidate(noBeat, T0 + 999999), null);                       // noch nie ein Herzschlag: nicht vorschnell
+  const p1gone = R.applyPatch(room, { "players/p1/online": false });
+  assert.strictEqual(R.hostCandidate(p1gone, T0 + 20000), "p2");                        // Offline-Spieler kommen nicht infrage
+  const back = R.applyPatch(room, { hostBeat: T0 + 19000 });
+  assert.strictEqual(R.hostCandidate(back, T0 + 20000), null);                          // Host ist zurück: kein Wechsel
+});
+
 console.log(`\n${n} Tests bestanden`);
