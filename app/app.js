@@ -241,7 +241,7 @@
     const r = S.round;
     const res = G.resolveRound(r.list, r.target, r.guesses);
     const unit = UNIT[r.meta.unit] || "";
-    const sol = G.solution(r.list, r.target, 2);
+    const sol = G.solutionGroups(r.list, r.target, 2, 5);
     let over, note = "";
     if (S.mode === "leben") {
       S.lives = G.applyLosses(S.lives, res.losers);
@@ -264,9 +264,11 @@
           <td>${S.mode === "leben" ? x.dist : "+" + x.points}${S.mode === "leben" && x.loses ? `<br><span class="pill">−1 ❤</span>` : ""}</td></tr>`).join("")}
       </table>
       <h2>Zum Vergleich</h2>
-      <table class="sol">${sol.map(e => `<tr class="${e[2] === r.target ? "hit" : ""}"><td>${e[2]}.</td><td>${esc(e[0])}</td><td>${e[1]} ${unit}</td></tr>`).join("")}</table>
+      <table class="sol">${sol.map(g => `<tr class="${g.hit ? "hit" : ""}"><td>${g.rank}.</td>
+        <td>${g.names.map(esc).join(", ")}${g.more ? ` <span class="muted">und ${g.more} weitere</span>` : ""}</td>
+        <td>${g.value} ${unit}</td></tr>`).join("")}</table>
       <p class="muted small-text">${esc(r.meta.period)} · Quelle: ${esc(r.list.source)}${r.list.license ? " · " + esc(r.list.license) : ""}</p>
-      ${over ? finale() : `<button class="btn" id="next">Nächste Runde</button>`}`);
+      ${over ? finale() : `<div class="actionbar"><button class="btn" id="next">Nächste Runde</button></div>`}`);
     const nx = root.querySelector("#next"); if (nx) nx.onclick = newRound;
     const again = root.querySelector("#again"); if (again) again.onclick = startGame;
     const menu = root.querySelector("#menu"); if (menu) menu.onclick = setup;
@@ -291,8 +293,10 @@
     }
     return `<div class="card center"><div class="muted">Spiel vorbei</div>
       <div class="big" style="font-size:2rem">${body}</div></div>
-      <button class="btn" id="again">Nochmal (gleiche Einstellungen)</button>
-      <button class="btn ghost" id="menu">Einstellungen</button>`;
+      <div class="actionbar">
+        <button class="btn" id="again">Nochmal (gleiche Einstellungen)</button>
+        <button class="btn ghost" id="menu">Einstellungen</button>
+      </div>`;
   }
 
   /* ---------- Start ---------- */

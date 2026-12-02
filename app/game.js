@@ -118,11 +118,25 @@
     return list.entries.filter(e => keep.has(e[2]));
   }
 
+  /** Vergleichsanzeige: je Rang eine Zeile mit den ersten Namen (max. maxNames) und der Zahl der übrigen.
+   *  Verhindert endlos lange Seiten, wenn sich viele Einträge einen Rang teilen. */
+  function solutionGroups(list, target, n, maxNames) {
+    n = n || 2; maxNames = maxNames || 5;
+    const ranks = [...new Set(list.entries.map(e => e[2]))].sort((a, b) => a - b);
+    const i = ranks.indexOf(target);
+    const keep = ranks.slice(Math.max(0, i - n), i + n + 1);
+    return keep.map(r => {
+      const es = list.entries.filter(e => e[2] === r);
+      return { rank: r, value: es[0][1], names: es.slice(0, maxNames).map(e => e[0]),
+               more: Math.max(0, es.length - maxNames), total: es.length, hit: r === target };
+    });
+  }
+
   /** Listen nach Schwierigkeit und Wettbewerb filtern. */
   function filterLists(index, difficulties, competitions) {
     return index.filter(l => difficulties.includes(l.difficulty) && competitions.includes(l.competition));
   }
 
   return { LIVES, unlistedRank, norm, search, rankOf, effectiveRank, drawRank, distance, resolveRound,
-           addPoints, winnersByPoints, applyLosses, alive, solution, filterLists };
+           addPoints, winnersByPoints, applyLosses, alive, solution, solutionGroups, filterLists };
 });

@@ -234,4 +234,31 @@ t("Keine Schreibvarianten derselben Person/desselben Vereins im Auswahlfeld", ()
   assert.ok(names.player.includes("Eusébio") && !names.player.includes("Eusebio"));
 });
 
+t("Vergleichsanzeige: viele Einträge mit gleichem Rang werden gekürzt", () => {
+  const entries = [["A", 9, 1], ["B", 8, 2]];
+  for (let i = 0; i < 120; i++) entries.push(["T" + i, 3, 3]);        // 120 teilen Rang 3
+  entries.push(["Z", 1, 123]);
+  const g = G.solutionGroups({ entries }, 3, 1, 5);
+  assert.deepStrictEqual(g.map(x => x.rank), [2, 3, 123]);
+  const hit = g.find(x => x.hit);
+  assert.strictEqual(hit.names.length, 5);
+  assert.strictEqual(hit.more, 115);
+  assert.strictEqual(hit.total, 120);
+  assert.deepStrictEqual(g[0].names, ["B"]);
+  assert.strictEqual(g[0].more, 0);
+});
+
+t("Echte Daten: Vergleichsanzeige bleibt kurz (höchstens 5 Namen je Rang, 5 Ränge)", () => {
+  const dir = path.join(__dirname, "..", "app", "data");
+  const index = JSON.parse(fs.readFileSync(path.join(dir, "index.json"), "utf8"));
+  for (const m of index) {
+    const l = JSON.parse(fs.readFileSync(path.join(dir, m.id + ".json"), "utf8"));
+    for (const r of new Set(l.entries.map(e => e[2]))) {
+      const g = G.solutionGroups(l, r, 2, 5);
+      assert.ok(g.length <= 5 && g.every(x => x.names.length <= 5), `${m.id}: Rang ${r}`);
+      assert.ok(g.some(x => x.hit), `${m.id}: gesuchter Rang ${r} fehlt`);
+    }
+  }
+});
+
 console.log(`\n${n} Tests bestanden`);
