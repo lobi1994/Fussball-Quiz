@@ -66,7 +66,8 @@
       <h2>Spieler</h2>
       <div id="players">${c.players.map((p, i) => `
         <div class="row" style="margin-bottom:8px">
-          <input type="text" data-i="${i}" value="${esc(p)}" placeholder="Name Spieler ${i + 1}" maxlength="20" autocomplete="off">
+          <input type="text" data-i="${i}" value="${esc(p)}" placeholder="Spieler ${i + 1}" aria-label="Spieler ${i + 1}" maxlength="20"
+                 autocomplete="off" autocorrect="off" spellcheck="false" enterkeyhint="done" data-lpignore="true" data-form-type="other">
           ${c.players.length > 1 ? `<button class="small" data-del="${i}" aria-label="Entfernen">✕</button>` : ""}
         </div>`).join("")}
       </div>
@@ -203,9 +204,11 @@
     let chosen = null;
     html(`<div class="inputscreen">
       ${compactHeader()}
-      <label class="who" for="q">${esc(nameOf(id))}: ${esc(r.list.ask)}</label>
-      <input type="text" id="q" placeholder="${type === "player" ? "Nachname tippen" : "Name tippen"}"
-             autocomplete="off" autocapitalize="off" spellcheck="false" enterkeyhint="done">
+      <div class="who">${esc(nameOf(id))}: ${esc(r.list.ask)}</div>
+      <!-- type=search + neutrale Beschriftung: Safari bietet dort kein "Kontakt ausfüllen" und keine Namensvorschläge an -->
+      <input type="search" id="q" name="rq-suche" placeholder="Hier eintippen" aria-label="Suche"
+             autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false"
+             enterkeyhint="done" inputmode="text" data-lpignore="true" data-form-type="other">
       <button class="btn" id="ok" disabled>Bestätigen</button>
       <p class="warn" id="warn"></p>
       <ul class="sugg" id="sugg"></ul>
