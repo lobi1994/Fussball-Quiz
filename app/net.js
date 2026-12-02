@@ -1,0 +1,109 @@
+/* Firebase-Anschluss: anonyme Anmeldung und Realtime Database. Das SDK wird erst bei Bedarf von Googles Server geladen.
+ * Die Spielregeln selbst stehen in room.js; hier geht es nur ums Lesen, Schreiben und Anwesenheit.
+ * Die Anmeldung gilt pro Browser-Tab (sessionStorage): Neuladen behält die ID, ein neuer Tab ist ein neuer Spieler. */
+(function () {
+  const SDK = "https://www.gstatic.com/firebasejs/10.12.2/";
+  const LETTERS = "ABCDEFGHJKLMNPRSTUVWXYZ";          // ohne I, O und Q (Verwechslungsgefahr)
+  let fb = null, uid = null, offset = 0, code = null, presenceOff = null;
+
+  async function init() {
+    if (fb) return fb;
+    const [A, Au, D] = await Promise.all(["firebase-app.js", "firebase-auth.js", "firebase-database.js"].map(f => import(SDK + f)));
+    const app = A.initializeApp(window.FIREBASE_CONFIG);
+    const auth = Au.initializeAuth(app, { persistence: Au.browserSessionPersistence });
+    await auth.authStateReady();
+    if (!auth.currentUser) await Au.signInAnonymously(auth);
+    uid = auth.currentUser.uid;
+    const db = D.getDatabase(app);
+    D.onValue(D.ref(db, ".info/serverTimeOffset"), s => { offset = s.val() || 0; });
+    fb = { db, D };
+    return fb;
+  }
+
+  const now = () => Date.now() + offset;
+  const path = (...p) => ["rooms", code, ...p].join("/");
+  const randomCode = () => Array.from({ length: 4 }, () => LETTERS[Math.floor(Math.random() * LETTERS.length)]).join("");
+
+  /** Anwesenheit: online=true, beim Trennen automatisch false (auch nach Verbindungsabbruch wieder true). */
+  function startPresence() {
+    stopPresence();
+    const { db, D } = fb;
+    const onlineRef = D.ref(db, path("players", uid, "online"));
+    presenceOff = D.onValue(D.ref(db, ".info/connected"), s => {
+      if (s.val() === true) { D.onDisconnect(onlineRef).set(false); D.set(onlineRef, true).catch(() => {}); }
+    });
+  }
+  function stopPresence() { if (presenceOff) { presenceOff(); presenceOff = null; } }
+
+  const Net = {
+    init,
+    uid: () => uid,
+    now,
+    code: () => code,
+
+    /** Neuen Raum anlegen. Bei Kollision des Codes (Schreiben abgelehnt) wird ein neuer gewürfelt. */
+    async createRoom(settings, name) {
+      const { db, D } = await init();
+      let lastErr = null;
+      for (let i = 0; i < 6; i++) {
+        const c = randomCode();
+        const room = window.Room.newRoom({ uid, name, settings, now: now() });
+        try { await D.set(D.ref(db, "rooms/" + c), room); code = c; startPresence(); return { ok: true, code: c }; }
+        catch (e) { lastErr = e; if (!/permission/i.test(String(e && e.message))) break; }
+      }
+      return { ok: false, error: "create_failed", detail: String(lastErr && lastErr.message) };
+    },
+
+    /** Einem Raum beitreten (oder nach Abbruch zurückkehren). */
+    async joinRoom(c, name) {
+      const { db, D } = await init();
+      c = String(c || "").toUpperCase().trim();
+      if (!/^[A-Z]{4}$/.test(c)) return { ok: false, error: "bad_code" };
+      const snap = await D.get(D.ref(db, "rooms/" + c));
+      if (!snap.exists()) return { ok: false, error: "not_found" };
+      const room = snap.val();
+      const chk = window.Room.canJoin(room, uid, name);
+      if (!chk.ok) return chk;
+      code = c;
+      if (!chk.rejoin) await D.set(D.ref(db, path("players", uid)), window.Room.joinPatch(uid, name, now())["players/" + uid]);
+      startPresence();
+      return { ok: true, code: c, rejoin: !!chk.rejoin };
+    },
+
+    /** Raum beobachten; cb(room|null). Rückgabe: Abmelde-Funktion. */
+    watch(cb) {
+      const { db, D } = fb;
+      return D.onValue(D.ref(db, "rooms/" + code), s => cb(s.val()), err => cb(null, err));
+    },
+
+    /** Mehrere Pfade auf einmal schreiben (nur der Host darf das für Raum, Runde und Ergebnis). */
+    update(patch) { const { db, D } = fb; return D.update(D.ref(db, "rooms/" + code), patch); },
+
+    /** Antwort abgeben: erst den Namen beanspruchen (Transaktion, wer zuerst kommt), dann die Antwort speichern. */
+    async answer(name) {
+      const { db, D } = fb;
+      const claimRef = D.ref(db, path("round", "claims", window.Room.claimKey(name)));
+      const res = await D.runTransaction(claimRef, cur => (cur === null || cur === undefined ? uid : undefined));
+      if (!res.committed && res.snapshot.val() !== uid) return { ok: false, error: "taken" };
+      await D.set(D.ref(db, path("round", "answers", uid)), { name: String(name), at: now() });
+      return { ok: true };
+    },
+
+    setReady(v) { const { db, D } = fb; return D.set(D.ref(db, path("players", uid, "ready")), !!v); },
+    claimHost() { const { db, D } = fb; return D.set(D.ref(db, path("host")), uid); },
+
+    /** Raum verlassen: in der Lobby ganz austragen, sonst nur offline gehen. */
+    async leave(inLobby) {
+      if (!fb || !code) return;
+      const { db, D } = fb;
+      stopPresence();
+      try {
+        if (inLobby) await D.remove(D.ref(db, path("players", uid)));
+        else await D.set(D.ref(db, path("players", uid, "online")), false);
+      } catch (e) { /* Raum evtl. schon gelöscht */ }
+      code = null;
+    },
+    async removeRoom() { const { db, D } = fb; stopPresence(); try { await D.remove(D.ref(db, "rooms/" + code)); } catch (e) { /* egal */ } code = null; },
+  };
+  window.Net = Net;
+})();

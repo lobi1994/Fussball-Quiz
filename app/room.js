@@ -201,6 +201,7 @@
       const end = [r.endAt, r.deadline].filter(Boolean);
       const left = end.length ? Math.max(0, Math.min(...end) - now) : null;
       if ((r.answers || {})[uid]) return { phase: "waiting", pending: pendingIds(room), left };
+      if (!isOpen(room, now)) return { phase: "waiting", pending: pendingIds(room), left: 0, closed: true };   // Zeit abgelaufen, ohne Antwort
       return { phase: "input", left };
     }
     return { phase: "lobby" };

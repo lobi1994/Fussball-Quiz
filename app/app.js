@@ -1,6 +1,6 @@
 /* Oberfläche: Ein Handy wird reihum weitergegeben, Eingaben bleiben verdeckt. */
 (() => {
-  const VERSION = "0.3.1";
+  const VERSION = "0.4.0";
   const BUILD = "__BUILD__";   // wird beim Veröffentlichen durch die Commit-Kennung ersetzt (siehe .github/workflows/pages.yml)
   const buildLabel = BUILD.startsWith("__") ? "lokal" : BUILD;
   const G = window.Game;
@@ -13,11 +13,12 @@
                  ["CONF", "Conference League"], ["NAT", "Nationalteams"], ["WM", "WM"], ["EM", "EM"]];
   const DIFFS = [[1, "1 · leicht"], [2, "2 · mittel"], [3, "3 · schwer"]];
   const ROUNDS = [5, 10, 15, 20];
+  const LIMITS = [0, 15, 30, 60];
 
   const S = {
     index: [], names: null, cache: {}, disabled: new Set(),
-    adjustOpen: false,
-    cfg: { players: ["", ""], diffs: [1, 2, 3], comps: COMPS.map(c => c[0]), mode: "leben", rounds: 10 },
+    adjustOpen: false, onlineOpen: false,
+    cfg: { players: ["", ""], diffs: [1, 2, 3], comps: COMPS.map(c => c[0]), mode: "leben", rounds: 10, limit: 0 },
     players: [], mode: "leben", rounds: 10, lives: {}, totals: {}, roundNo: 0, used: new Set(), round: null,
   };
 
@@ -131,24 +132,22 @@
           <div class="row"><button class="small" data-all="1">Alle</button><button class="small" data-all="0">Keine</button></div></div>
         <div class="chips">${COMPS.map(([k, l]) => `<button class="chip" data-comp="${k}" aria-pressed="${c.comps.includes(k)}">${l}</button>`).join("")}</div>
         <h3 class="label sub">Zeitlimit pro Runde <span class="soon">nur online</span></h3>
-        <div class="chips">
-          <button class="chip" aria-pressed="true" disabled>Ohne</button>
-          <button class="chip" aria-pressed="false" disabled>15&nbsp;s</button>
-          <button class="chip" aria-pressed="false" disabled>30&nbsp;s</button>
-          <button class="chip" aria-pressed="false" disabled>60&nbsp;s</button>
-        </div>
+        <div class="chips">${LIMITS.map(l => `<button class="chip" data-limit="${l}" aria-pressed="${c.limit === l}">${l ? l + "&nbsp;s" : "Ohne"}</button>`).join("")}</div>
         <p class="muted small-text">Auch ohne Limit: Haben alle bis auf einen geantwortet, hat der Letzte 30 Sekunden.
           Wer nicht rechtzeitig antwortet, zählt als „nicht in der Liste“.</p>
       </details>
 
-      <details class="panel online">
-        <summary><span class="sumtext"><strong>Online mit Freunden</strong><span class="muted small-text">Jeder auf dem eigenen Handy</span></span><span class="soon">bald</span></summary>
-        <p class="muted small-text">Raum erstellen und den Code an Freunde schicken.</p>
-        <button class="btn" disabled>Raum erstellen</button>
+      <details class="panel online" ${S.onlineOpen ? "open" : ""}>
+        <summary><span class="sumtext"><strong>Online mit Freunden</strong><span class="muted small-text">Jeder auf dem eigenen Handy, von überall</span></span></summary>
+        <label class="label sub" for="on-name">Dein Name</label>
+        <input id="on-name" type="text" maxlength="20" value="${esc(savedName())}" placeholder="z. B. Anna …" autocomplete="off" autocorrect="off" spellcheck="false" enterkeyhint="done" data-lpignore="true" data-form-type="other">
+        <p class="muted small-text">Modus, Runden, Schwierigkeit, Wettbewerbe und Zeitlimit übernimmt der Raum von deinen Einstellungen oben.</p>
+        <button class="btn" id="on-create">Raum erstellen</button>
         <div class="row two">
-          <input type="text" placeholder="Raumcode" aria-label="Raumcode" maxlength="4" disabled autocomplete="off" autocorrect="off" spellcheck="false">
-          <button class="btn ghost" disabled>Beitreten</button>
+          <input id="on-code" type="text" placeholder="Raumcode" aria-label="Raumcode" maxlength="4" autocomplete="off" autocorrect="off" autocapitalize="characters" spellcheck="false" data-lpignore="true" data-form-type="other">
+          <button class="btn ghost" id="on-join">Beitreten</button>
         </div>
+        <p class="warn" id="on-warn" role="alert"></p>
         <a class="linkbtn" href="?vorschau=lobby">Layout-Vorschau ansehen</a>
       </details>
 
@@ -161,6 +160,10 @@
       <p class="muted small-text center versionline">Version ${VERSION} · Build ${esc(buildLabel)}</p>`, keep);
     const adj = root.querySelector("details.adjust");
     adj.addEventListener("toggle", () => { S.adjustOpen = adj.open; });
+    const onl = root.querySelector("details.online");
+    onl.addEventListener("toggle", () => { S.onlineOpen = onl.open; });
+    root.querySelectorAll("[data-limit]").forEach(b => b.onclick = () => { c.limit = +b.dataset.limit; setup(`[data-limit="${b.dataset.limit}"]`); });
+    bindOnline();
 
     root.querySelectorAll("input[data-i]").forEach(inp => inp.addEventListener("input", () => {
       const wasSolo = namedPlayers().length === 1;
@@ -201,6 +204,49 @@
       <ul class="small-text muted">${items}</ul></details>`;
   }
 
+  const savedName = () => localStorage.getItem("rq-name") || "";
+
+  /** Lädt Firebase-Anschluss und Online-Bildschirme erst, wenn sie gebraucht werden. */
+  let onlineP = null;
+  function loadOnline() {
+    if (!onlineP) {
+      const load = src => new Promise((ok, err) => { const sc = document.createElement("script"); sc.src = src; sc.onload = ok; sc.onerror = () => err(new Error(src)); document.head.appendChild(sc); });
+      onlineP = ["firebase-config.js", "room.js", "net.js", "online.js"].reduce((p, f) => p.then(() => load(f)), Promise.resolve()).then(() => window.Online)
+        .catch(e => { onlineP = null; throw e; });
+    }
+    return onlineP;
+  }
+
+  function bindOnline() {
+    const warn = root.querySelector("#on-warn"), nameEl = root.querySelector("#on-name"), codeEl = root.querySelector("#on-code");
+    const msgs = { bad_name: "Gib einen Namen ein (höchstens 20 Zeichen).", bad_code: "Der Raumcode hat 4 Buchstaben.", not_found: "Diesen Raum gibt es nicht.",
+      started: "Das Spiel in diesem Raum läuft schon.", full: "Der Raum ist voll (8 Spieler).", name_taken: "Dieser Name ist im Raum schon vergeben.",
+      create_failed: "Raum konnte nicht angelegt werden. Sind die Firebase-Regeln veröffentlicht?" };
+    const go = async (kind) => {
+      const name = nameEl.value.trim();
+      warn.textContent = "";
+      if (!R_validName(name)) { warn.textContent = msgs.bad_name; nameEl.focus(); return; }
+      localStorage.setItem("rq-name", name);
+      const btns = root.querySelectorAll("#on-create, #on-join"); btns.forEach(b => { b.disabled = true; });
+      warn.textContent = "Verbinde …";
+      try {
+        const O = await loadOnline();
+        const res = kind === "create" ? await O.create(name, { mode: S.cfg.mode, rounds: S.cfg.rounds, limit: S.cfg.limit, diffs: S.cfg.diffs, comps: S.cfg.comps })
+                                      : await O.join(codeEl.value, name);
+        if (res && !res.ok) { warn.textContent = (msgs[res.error] || "Das hat nicht geklappt.") + (res.detail ? " (" + res.detail + ")" : ""); btns.forEach(b => { b.disabled = false; }); }
+      } catch (e) {
+        warn.textContent = "Keine Verbindung zum Server. Bitte später noch einmal versuchen." + (e && e.message ? " (" + e.message + ")" : "");
+        btns.forEach(b => { b.disabled = false; });
+      }
+    };
+    root.querySelector("#on-create").onclick = () => go("create");
+    root.querySelector("#on-join").onclick = () => go("join");
+    codeEl.addEventListener("input", () => { codeEl.value = codeEl.value.toUpperCase().replace(/[^A-Z]/g, ""); });
+    codeEl.addEventListener("keydown", e => { if (e.key === "Enter") { e.preventDefault(); go("join"); } });
+    nameEl.addEventListener("keydown", e => { if (e.key === "Enter") { e.preventDefault(); (codeEl.value.length === 4 ? go("join") : codeEl.focus()); } });
+  }
+  const R_validName = n => typeof n === "string" && n.length >= 1 && n.length <= 20;
+
   /** Kurzer Datenschutzhinweis (Stand 02.12.2026). */
   function privacyBlock() {
     return `<details class="sources"><summary class="muted">Datenschutz</summary>
@@ -210,7 +256,7 @@
         Es gibt keine Konten, keine Werbung und kein Tracking.</p>
         <p><strong>Hosting:</strong> Die Seite liegt bei GitHub Pages. Beim Aufruf verarbeitet GitHub technisch notwendig deine
         IP-Adresse (siehe Datenschutzerklärung von GitHub).</p>
-        <p><strong>Online-Modus (noch nicht aktiv):</strong> Dafür wird Firebase von Google genutzt. Gespeichert werden dein
+        <p><strong>Online-Modus:</strong> Dafür wird Firebase von Google genutzt. Gespeichert werden dein
         gewählter Anzeigename, eine zufällige anonyme Nutzer-ID und die Spielzüge im Raum; Google verarbeitet dabei deine
         IP-Adresse. Räume werden nach dem Spiel gelöscht, spätestens nach 24 Stunden.</p>
         <p>Privates, nicht kommerzielles Hobbyprojekt. Kontakt: GitHub-Profil <em>lobi1994</em>.</p>
@@ -441,6 +487,8 @@
   }
 
   /* ---------- Start ---------- */
+  window.App = { root, html, esc, hearts, TROPHY, logoSvg, UNIT, S, G, active, loadList, fit: () => { vvCleanup = fitToKeyboard(); }, setup: () => setup(), say, savedName, DIFFS, COMPS };
+
   async function init() {
     const vp = new URLSearchParams(location.search).get("vorschau");
     if (vp !== null) {                              // Layout-Vorschau der Online-Bildschirme (nur Beispieldaten)
@@ -459,6 +507,14 @@
       try { local = JSON.parse(localStorage.getItem("rq-disabled")); } catch (e) { /* ignorieren */ }
       S.disabled = new Set(Array.isArray(local) ? local : server);
       setup();
+      const q = new URLSearchParams(location.search);
+      const invite = (q.get("raum") || "").toUpperCase().replace(/[^A-Z]/g, "").slice(0, 4);
+      if (invite.length === 4) {                              // Einladungslink: Online-Bereich öffnen, Code eintragen
+        S.onlineOpen = true; setup();
+        root.querySelector("#on-code").value = invite; root.querySelector(savedName() ? "#on-join" : "#on-name").focus();
+      } else if (sessionStorage.getItem("rq-room")) {          // Seite neu geladen mitten im Online-Spiel: wieder eintreten
+        loadOnline().then(O => O.resume()).catch(() => {});
+      }
     } catch (e) {
       html(`<h1>Fußball-Quiz</h1><p class="warn">Daten konnten nicht geladen werden. Bitte Seite neu laden.</p>`);
     }

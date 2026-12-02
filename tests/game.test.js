@@ -279,12 +279,23 @@ t("Version: Semver in app.js, Build-Platzhalter für den Workflow vorhanden", ()
   assert.ok(wf.includes("rm -f _site/fragen.html"), "fragen.html muss aus dem Deployment entfernt werden");
 });
 
-t("Online-Elemente sind blind geschaltet und die Vorschau existiert", () => {
+t("Online-Bereich: Name, Erstellen, Beitreten und Zeitlimit sind in der Startseite, Module vorhanden", () => {
   const src = fs.readFileSync(path.join(__dirname, "..", "app", "app.js"), "utf8");
-  assert.ok(/<button class="btn" disabled>Raum erstellen/.test(src));
-  assert.ok(/<button class="btn ghost" disabled>Beitreten/.test(src));
-  assert.ok(fs.existsSync(path.join(__dirname, "..", "app", "preview.js")));
+  assert.ok(/id="on-create"/.test(src) && /id="on-join"/.test(src) && /id="on-name"/.test(src) && /id="on-code"/.test(src));
+  assert.ok(/data-limit=/.test(src), "Zeitlimit-Auswahl fehlt");
+  assert.ok(/\["firebase-config\.js", "room\.js", "net\.js", "online\.js"\]/.test(src), "Lade-Reihenfolge der Online-Module");
+  for (const f of ["preview.js", "firebase-config.js", "room.js", "net.js", "online.js"]) assert.ok(fs.existsSync(path.join(__dirname, "..", "app", f)), f);
   assert.ok(/Datenschutz/.test(src));
+});
+
+t("Firebase-Konfiguration: öffentliche Werte vorhanden, Analytics wird nicht geladen", () => {
+  const cfg = fs.readFileSync(path.join(__dirname, "..", "app", "firebase-config.js"), "utf8");
+  for (const k of ["apiKey", "authDomain", "databaseURL", "projectId", "appId"]) assert.ok(new RegExp(k + ":").test(cfg), k);
+  assert.ok(/europe-west1/.test(cfg), "Datenbank in Europa");
+  assert.ok(!/measurementId/.test(cfg));
+  const net = fs.readFileSync(path.join(__dirname, "..", "app", "net.js"), "utf8");
+  assert.ok(!/firebase-analytics/.test(net), "Analytics-Modul darf nicht geladen werden");
+  assert.ok(/browserSessionPersistence/.test(net));
 });
 
 t("Barrierefreiheit: keine Live-Region auf <main>, Ansage-Bereich, Meta-Angaben und Symbole vorhanden", () => {

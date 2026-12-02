@@ -39,12 +39,18 @@ node tests/game.test.js                        # Spiellogik und Daten testen
 Die Version steht unten auf der Startseite („Version 0.2.0 · Build abc1234“). Die Versionsnummer steht in `app/app.js` (`VERSION`),
 die Build-Kennung (Commit) setzt der Workflow beim Veröffentlichen ein; lokal steht dort „lokal“. Bei Fehlern bitte beides nennen.
 
-## Mehrspieler (in Arbeit)
-Entwurf und Entscheidungen: `docs/mehrspieler-entwurf.md`. Die Spielregeln eines Raums stehen fertig und getestet in `app/room.js` (`node tests/room.test.js`), der Firebase-Anschluss und die Online-Bildschirme folgen. Einrichtung: `docs/firebase-einrichtung.md`, Sicherheitsregeln: `database.rules.json`. Die Online-Knöpfe auf der Startseite sind bereits da, aber blind
-geschaltet. Layout-Vorschau mit Beispieldaten: `?vorschau=lobby` (weitere: `gast`, `countdown`, `eingabe`, `warten`, `aufloesung`, `ende`).
+## Mehrspieler (online, ab Version 0.4.0)
+Jeder spielt auf dem eigenen Handy, es muss niemand im selben WLAN sein. Ein Handy ist Host und rechnet die Runde; die Daten laufen
+über Firebase (Realtime Database, Region Belgien, kostenloser Tarif, anonyme Anmeldung).
+- Startseite → „Online mit Freunden“ → Name eingeben → „Raum erstellen“ (Modus, Runden, Schwierigkeit, Wettbewerbe und Zeitlimit kommen aus den Einstellungen) oder Code eingeben und „Beitreten“. Einladungslink: `?raum=CODE`.
+- Ablauf: Lobby, Countdown 3-2-1 (erst wenn alle „Bereit“ drücken), verdeckte Eingabe, „wer zuerst bestätigt“, Zeitlimit, 30 Sekunden für den Letzten, Auflösung, Spielende.
+- Der Raum überlebt Neuladen (Tab-ID in `sessionStorage`); fällt der Host weg, übernimmt der Spieler, der am längsten dabei ist.
+- Regeln und Zustand: `app/room.js` (`node tests/room.test.js`), Netz: `app/net.js`, Oberfläche: `app/online.js`.
+- Entwurf: `docs/mehrspieler-entwurf.md`, Einrichtung: `docs/firebase-einrichtung.md`, Sicherheitsregeln: `database.rules.json`.
+- Layout-Vorschau mit Beispieldaten: `?vorschau=lobby` (weitere: `gast`, `countdown`, `eingabe`, `warten`, `aufloesung`, `ende`).
 
 ## Offen
-- Mehrspieler auf getrennten Handys (Firebase Realtime Database, Spark-Tarif), siehe Entwurf.
+- Online-Modus: Test auf echten Handys, Bestenliste (lokal und/oder gemeinsam), Aufräumen alter Räume.
 - Deutsche Namen für Nationen sind nur für gängige Länder hinterlegt.
 - Recht: keine Logos, „Bundesliga" nicht im App-Namen, Datenbankrecht (§ 87b UrhG).
 
