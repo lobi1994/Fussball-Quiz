@@ -12,7 +12,10 @@
     { n: "Chris", on: true, ready: false, lives: 3 },
     { n: "Dana", on: false, ready: false, lives: 1 },
   ];
-  const hearts = n => `<span role="img" aria-label="${n} von 3 Leben"><span aria-hidden="true">${"❤".repeat(n)}<span class="muted">${"♡".repeat(3 - n)}</span></span></span>`;
+  const HEART = "M12 21.35l-1.45-1.32C5.4 15.36 2 12.28 2 8.5 2 5.42 4.42 3 7.5 3c1.74 0 3.41.81 4.5 2.09C13.09 3.81 14.76 3 16.5 3 19.58 3 22 5.42 22 8.5c0 3.78-3.4 6.86-8.55 11.54L12 21.35z";
+  const hearts = n => `<span class="hearts" role="img" aria-label="${n} von 3 Leben">${[0, 1, 2].map(i => `<svg viewBox="0 0 24 24" class="${i < n ? "full" : "empty"}" aria-hidden="true"><path d="${HEART}"/></svg>`).join("")}</span>`;
+  const trophy = `<svg class="trophy" width="44" height="44" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 4h10v5a5 5 0 0 1-10 0V4z"/><path d="M7 6H4v2a3 3 0 0 0 3 3M17 6h3v2a3 3 0 0 1-3 3"/><path d="M12 14v4M8 21h8M10 18h4"/></svg>`;
+  const res = (i, name, ans, meta, status, num, cls, tag) => `<li class="result ${cls || ""}" style="--i:${i}"><div class="who2"><div class="nm">${name}${tag ? ' <span class="tagbest">Am nächsten</span>' : ""}</div><div class="ans">${ans}</div><div class="meta">${meta}</div><div class="status">${status}</div></div><div class="dist"><span class="num">${num}</span><span class="cap">Abstand</span></div></li>`;
   const head = () => `<div class="card compact">
       <div class="row" style="justify-content:space-between"><span class="badge">SPIELER</span><span>Gesucht: <strong class="accent">Platz 23</strong></span></div>
       <div class="qtext">Welcher Spieler hat bei Männer-Weltmeisterschaften 1930–2022 die meisten Spiele bestritten?</div></div>`;
@@ -51,22 +54,23 @@
         ${timer(23, 77)}<ul class="plist">${P.map(p => `<li><span class="dot ${p.n === "Dana" ? "" : "on"}"></span>${esc(p.n)} ${p.n === "Dana" ? '<span class="muted">tippt noch …</span>' : '<span class="ok">✓</span>'}</li>`).join("")}</ul></div>
       <p class="muted center small-text">Wer innerhalb der Zeit nicht antwortet, zählt als „nicht in der Liste“.</p>`,
     aufloesung: () => `${head()}
-      <h2>Auflösung</h2>
-      <table><tr><th>Spieler</th><th>Nannte</th><th>Abstand</th></tr>
-        <tr><td>Anna<br><span class="hearts">${hearts(3)}</span></td><td>Miroslav Klose<br><span class="muted">Platz 3 · 24 Spiele</span></td><td>20</td></tr>
-        <tr><td>Chris<br><span class="hearts">${hearts(3)}</span></td><td>Cristiano Ronaldo<br><span class="muted">Platz 5 · 22 Spiele</span></td><td>18</td></tr>
-        <tr class="lose"><td>Ben<br><span class="hearts">${hearts(1)}</span></td><td>Pelé<br><span class="muted">nicht in der Liste, zählt als Platz 277</span></td><td>254<br><span class="pill">−1 ❤</span></td></tr>
-        <tr class="lose"><td>Dana<br><span class="hearts">${hearts(0)}</span></td><td>–<br><span class="muted">keine Antwort (Zeit abgelaufen)</span></td><td>254<br><span class="pill">−1 ❤</span></td></tr></table>
-      <h2>Zum Vergleich</h2>
+      <h2 class="label sectionlabel">Auflösung</h2>
+      <ol class="results">
+        ${res(0, "Chris", "Cristiano Ronaldo", "Platz 5 · 22 Spiele", hearts(3), 18, "best", true)}
+        ${res(1, "Anna", "Miroslav Klose", "Platz 3 · 24 Spiele", hearts(3), 20)}
+        ${res(2, "Ben", "Pelé", "nicht in der Liste, zählt als Platz 277", hearts(1) + ' <span class="pill">−1 Leben</span>', 254, "lose")}
+        ${res(3, "Dana", "–", "keine Antwort (Zeit abgelaufen)", hearts(0) + ' <span class="pill">−1 Leben</span>', 254, "lose")}
+      </ol>
+      <h2 class="label sectionlabel">Zum Vergleich</h2>
       <table class="sol"><tr class="hit"><td>23.</td><td>Beispielspieler A, Beispielspieler B</td><td>14 Spiele</td></tr></table>
       <div class="actionbar"><div class="readyrow">${P.map(p => `<span class="chipmini ${p.ready ? "yes" : ""}">${p.ready ? "✓" : "…"} ${esc(p.n)}</span>`).join("")}</div>
         <button class="btn">Bereit für die nächste Runde</button>
         <p class="muted center small-text">Die Frage erscheint, sobald alle bereit sind.</p></div>`,
     ende: () => `
-      <div class="card center"><div class="muted">Spiel vorbei</div><div class="big" style="font-size:2rem">🏆 Anna</div></div>
-      <table><tr><th>Platz</th><th>Spieler</th><th>Leben</th></tr>
-        <tr><td>1</td><td>Anna</td><td>${hearts(3)}</td></tr><tr><td>2</td><td>Chris</td><td>${hearts(2)}</td></tr>
-        <tr><td>3</td><td>Ben</td><td>${hearts(0)}</td></tr><tr><td>3</td><td>Dana</td><td>${hearts(0)}</td></tr></table>
+      <section class="finale"><div class="trophybox">${trophy}</div><div class="label">Spiel vorbei</div><h2 class="winner">Anna</h2><p class="muted">gewinnt das Spiel</p></section>
+      <ol class="results standing" aria-label="Platzierung">
+        ${[["Anna", 3], ["Chris", 2], ["Ben", 0], ["Dana", 0]].map(([n, l], i) => `<li class="result ${i === 0 ? "best" : ""}" style="--i:${i}"><span class="place">${i < 3 ? i + 1 : 3}</span><div class="who2"><div class="nm">${n}</div></div><div class="dist">${hearts(l)}</div></li>`).join("")}
+      </ol>
       <div class="actionbar"><button class="btn">Nochmal spielen (Host)</button><button class="btn ghost">Raum verlassen</button></div>`,
   };
 

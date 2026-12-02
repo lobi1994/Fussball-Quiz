@@ -326,4 +326,19 @@ t("Eingabe: angetippter Vorschlag wird ins Eingabefeld übernommen, Löschen lee
   assert.ok(/e\.inputType/.test(src) && /startsWith\("insert"\)/.test(src), "Eingabe nach Auswahl ersetzt den Namen nicht");
 });
 
+t("Auflösung: Ergebnis-Karten, Herzen als SVG, keine Emoji in der Oberfläche", () => {
+  const src = fs.readFileSync(path.join(__dirname, "..", "app", "app.js"), "utf8");
+  assert.ok(/<ol class="results"/.test(src) && /class="result/.test(src), "Ergebnis-Karten fehlen");
+  assert.ok(/Am nächsten/.test(src) && /−1 Leben/.test(src));
+  assert.ok(/class="\$\{i < n \? "full" : "empty"\}"/.test(src), "Herzen sind keine SVG");
+  assert.ok(!/[\u2764\u2661\u{1F3C6}]/u.test(src), "Emoji (Herz/Pokal) in app.js");
+  assert.ok(/function finale/.test(src) && /TROPHY\(/.test(src));
+});
+
+t("Auflösung: Verlust-Darstellung nur im Leben-Modus", () => {
+  const src = fs.readFileSync(path.join(__dirname, "..", "app", "app.js"), "utf8");
+  assert.ok(/const lost = leben && x\.loses;/.test(src), "Verlierer-Markierung hängt nicht am Leben-Modus");
+  assert.ok(!/\$\{x\.loses \?/.test(src), "x.loses wird noch ungeschützt verwendet");
+});
+
 console.log(`\n${n} Tests bestanden`);

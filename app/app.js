@@ -1,6 +1,6 @@
 /* Oberfläche: Ein Handy wird reihum weitergegeben, Eingaben bleiben verdeckt. */
 (() => {
-  const VERSION = "0.3.0";
+  const VERSION = "0.3.1";
   const BUILD = "__BUILD__";   // wird beim Veröffentlichen durch die Commit-Kennung ersetzt (siehe .github/workflows/pages.yml)
   const buildLabel = BUILD.startsWith("__") ? "lokal" : BUILD;
   const G = window.Game;
@@ -28,7 +28,11 @@
     <g class="logo-num"><text x="15" y="49" text-anchor="middle">2</text><text x="32" y="37" text-anchor="middle">1</text><text x="49" y="52" text-anchor="middle">3</text></g></svg>`;
 
   const esc = s => String(s).replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
-  const hearts = n => `<span role="img" aria-label="${n} von ${G.LIVES} Leben"><span aria-hidden="true">${"❤".repeat(n)}<span class="muted">${"♡".repeat(Math.max(0, G.LIVES - n))}</span></span></span>`;
+  const HEART = "M12 21.35l-1.45-1.32C5.4 15.36 2 12.28 2 8.5 2 5.42 4.42 3 7.5 3c1.74 0 3.41.81 4.5 2.09C13.09 3.81 14.76 3 16.5 3 19.58 3 22 5.42 22 8.5c0 3.78-3.4 6.86-8.55 11.54L12 21.35z";
+  /** Leben als Herzen (SVG, gefüllt = übrig); Screenreader bekommen "n von 3 Leben". */
+  const hearts = n => `<span class="hearts" role="img" aria-label="${n} von ${G.LIVES} Leben">${
+    Array.from({ length: G.LIVES }, (_, i) => `<svg viewBox="0 0 24 24" class="${i < n ? "full" : "empty"}" aria-hidden="true" focusable="false"><path d="${HEART}"/></svg>`).join("")}</span>`;
+  const TROPHY = size => `<svg class="trophy" width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M7 4h10v5a5 5 0 0 1-10 0V4z"/><path d="M7 6H4v2a3 3 0 0 0 3 3M17 6h3v2a3 3 0 0 1-3 3"/><path d="M12 14v4M8 21h8M10 18h4"/></svg>`;
   const say = msg => { const el = document.getElementById("live"); if (el) el.textContent = msg; };   // Ansage für Screenreader
   let vvCleanup = null;
   /** Rendert einen Bildschirm. Mit `keep` (Selektor) bleiben Scrollposition und Fokus beim Umschalten erhalten,
@@ -269,7 +273,7 @@
   }
 
   const status = id => S.mode === "leben"
-    ? `<span class="hearts">${hearts(S.lives[id])}</span>`
+    ? hearts(S.lives[id])
     : `<span class="muted">${S.totals[id]} Punkte bisher</span>`;
 
   /** "Beenden": zurück zu den Einstellungen, mit Rückfrage, weil der Spielstand verloren geht. */
@@ -356,58 +360,84 @@
       S.lives = G.applyLosses(S.lives, res.losers);
       over = G.alive(S.lives).length <= 1;
       if (res.allEqual && S.players.length > 1) note = "Alle gleich weit weg: niemand verliert ein Leben.";
-      if (S.players.length === 1) note = "";
     } else {
       S.totals = G.addPoints(S.totals, res.rows);
       over = S.roundNo >= S.rounds;
     }
-    const lastCol = S.mode === "leben" ? "Abstand" : "Punkte";
-    html(`${header(!over)}
-      <h2>Auflösung</h2>
-      ${note ? `<p class="muted">${note}</p>` : ""}
-      <table>
-        <caption class="sr-only">Antworten dieser Runde</caption>
-        <tr><th scope="col">Spieler</th><th scope="col">Nannte</th><th scope="col">${lastCol}</th></tr>
-        ${res.rows.map(x => `<tr class="${S.mode === "leben" && x.loses ? "lose" : ""}">
-          <td>${esc(nameOf(x.id))}<br>${S.mode === "leben" ? `<span class="hearts">${hearts(S.lives[x.id])}</span>` : `<span class="muted">gesamt ${S.totals[x.id]}</span>`}</td>
-          <td>${esc(x.name || "–")}<br><span class="muted">${x.listed ? `Platz ${x.rank} · ${x.value} ${unit}` : `nicht in der Liste, zählt als Platz ${x.effRank}`}</span></td>
-          <td>${S.mode === "leben" ? x.dist : "+" + x.points}${S.mode === "leben" && x.loses ? `<br><span class="pill">−1 ❤</span>` : ""}</td></tr>`).join("")}
-      </table>
-      <h2>Zum Vergleich</h2>
+    const bestDist = res.rows[0].dist;
+    const unitLabel = S.mode === "leben" ? "Abstand" : "Punkte";
+    const item = (x, i) => {
+      const leben = S.mode === "leben";
+      const isBest = res.rows.length > 1 && !res.allEqual && x.dist === bestDist;
+      const lost = leben && x.loses;   // Leben gibt es nur im Leben-Modus
+      return `<li class="result${lost ? " lose" : ""}${isBest ? " best" : ""}" style="--i:${i}">
+        <div class="who2">
+          <div class="nm">${esc(nameOf(x.id))}${isBest ? ` <span class="tagbest">Am nächsten</span>` : ""}</div>
+          <div class="ans">${esc(x.name || "–")}</div>
+          <div class="meta">${x.listed ? `Platz ${x.rank} · ${x.value} ${unit}` : `nicht in der Liste, zählt als Platz ${x.effRank}`}</div>
+          <div class="status">${leben ? hearts(S.lives[x.id]) : `<span class="muted">gesamt ${S.totals[x.id]}</span>`}${lost ? ` <span class="pill">−1 Leben</span>` : ""}</div>
+        </div>
+        <div class="dist"><span class="num">${leben ? x.dist : "+" + x.points}</span><span class="cap">${unitLabel}</span></div>
+      </li>`;
+    };
+    const fin = over ? finale() : null;
+    html(`${fin ? fin.top : ""}${header(!over)}
+      <h2 class="label sectionlabel">Auflösung</h2>
+      ${note ? `<p class="notice">${note}</p>` : ""}
+      <ol class="results" aria-label="Antworten dieser Runde">${res.rows.map(item).join("")}</ol>
+      <h2 class="label sectionlabel">Zum Vergleich</h2>
       <table class="sol"><caption class="sr-only">Einträge um den gesuchten Rang</caption>${sol.map(g => `<tr class="${g.hit ? "hit" : ""}"><td>${g.rank}.</td>
         <td>${g.names.map(esc).join(", ")}${g.more ? ` <span class="muted">und ${g.more} weitere</span>` : ""}</td>
         <td>${g.value} ${unit}</td></tr>`).join("")}</table>
       <p class="muted small-text">${esc(r.meta.period)} · Quelle: ${esc(r.list.source)}${r.list.license ? " · " + esc(r.list.license) : ""}</p>
-      ${over ? finale() : `<div class="actionbar"><button class="btn" id="next">Nächste Runde</button></div>`}`);
+      ${fin ? fin.bar : `<div class="actionbar"><button class="btn" id="next">Nächste Runde</button></div>`}`);
     const nx = root.querySelector("#next"); if (nx) nx.onclick = newRound;
     const again = root.querySelector("#again"); if (again) again.onclick = startGame;
     const menu = root.querySelector("#menu"); if (menu) menu.onclick = () => setup();
     bindQuit();
   }
 
+  /** Spielende: Pokal, Sieger und Platzierung. */
   function finale() {
-    let body;
+    const solo = S.players.length === 1;
+    let title, sub = "", ids, val, label;
     if (S.mode === "leben") {
       const out = G.alive(S.lives);
-      body = out.length ? `🏆 ${esc(nameOf(out[0]))}` : "Unentschieden";
+      ids = Object.keys(S.lives).sort((a, b) => S.lives[b] - S.lives[a]);
+      title = out.length ? nameOf(out[0]) : "Unentschieden";
+      sub = out.length ? "gewinnt das Spiel" : "Alle sind ausgeschieden";
+      val = id => S.lives[id]; label = id => hearts(S.lives[id]);
     } else {
-      const ids = Object.keys(S.totals).sort((a, b) => S.totals[a] - S.totals[b]);
-      if (S.players.length === 1) {
+      ids = Object.keys(S.totals).sort((a, b) => S.totals[a] - S.totals[b]);
+      val = id => -S.totals[id]; label = id => `<span class="num">${S.totals[id]}</span><span class="cap">Punkte</span>`;
+      if (solo) {
         const pts = S.totals[ids[0]], old = best.get(S.rounds), isBest = old === null || pts < old;
         if (isBest) best.set(S.rounds, pts);
-        body = `${pts} Punkte<div class="muted" style="font-size:1rem">${isBest ? "Neuer Rekord!" : `Rekord (${S.rounds} Runden): ${old}`} · weniger ist besser</div>`;
+        title = `${pts} Punkte`;
+        sub = `${isBest ? "Neuer Rekord!" : `Rekord (${S.rounds} Runden): ${old}`} · weniger ist besser`;
       } else {
         const win = G.winnersByPoints(S.totals);
-        body = `🏆 ${win.map(id => esc(nameOf(id))).join(" & ")}<table style="margin-top:10px;font-size:1rem">${ids.map(id =>
-          `<tr><td>${esc(nameOf(id))}</td><td>${S.totals[id]} Punkte</td></tr>`).join("")}</table>`;
+        title = win.map(nameOf).join(" & ");
+        sub = `${win.length > 1 ? "gewinnen" : "gewinnt"} mit ${S.totals[win[0]]} Punkten`;
       }
     }
-    return `<div class="card center"><div class="muted">Spiel vorbei</div>
-      <div class="big" style="font-size:2rem">${body}</div></div>
-      <div class="actionbar">
+    let place = 0, prev = null;
+    const rows = ids.map((id, i) => { if (val(id) !== prev) { place = i + 1; prev = val(id); } return { id, place }; });
+    const top = `<section class="finale" aria-labelledby="winner">
+        <div class="trophybox">${TROPHY(44)}</div>
+        <div class="label">Spiel vorbei</div>
+        <h2 class="winner" id="winner" data-focus>${esc(title)}</h2>
+        <p class="muted">${esc(sub)}</p>
+      </section>
+      ${solo ? "" : `<ol class="results standing" aria-label="Platzierung">${rows.map((x, i) => `
+        <li class="result${x.place === 1 ? " best" : ""}" style="--i:${i}"><span class="place">${x.place}</span>
+          <div class="who2"><div class="nm">${esc(nameOf(x.id))}</div></div><div class="dist">${label(x.id)}</div></li>`).join("")}</ol>`}
+      <h2 class="label sectionlabel">Letzte Runde</h2>`;
+    const bar = `<div class="actionbar">
         <button class="btn" id="again">Nochmal (gleiche Einstellungen)</button>
         <button class="btn ghost" id="menu">Einstellungen</button>
       </div>`;
+    return { top, bar };
   }
 
   /* ---------- Start ---------- */
