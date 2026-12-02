@@ -287,4 +287,37 @@ t("Online-Elemente sind blind geschaltet und die Vorschau existiert", () => {
   assert.ok(/Datenschutz/.test(src));
 });
 
+t("Barrierefreiheit: keine Live-Region auf <main>, Ansage-Bereich, Meta-Angaben und Symbole vorhanden", () => {
+  const html = fs.readFileSync(path.join(__dirname, "..", "app", "index.html"), "utf8");
+  assert.ok(!/<main[^>]*aria-live/.test(html), "<main> darf keine Live-Region sein");
+  assert.ok(/id="live"[^>]*role="status"/.test(html), "Ansage-Bereich fehlt");
+  assert.ok(/name="color-scheme" content="dark"/.test(html));
+  assert.ok(/rel="apple-touch-icon" href="apple-touch-icon.png"/.test(html));
+  assert.ok(fs.existsSync(path.join(__dirname, "..", "app", "apple-touch-icon.png")), "PNG-Symbol fehlt");
+  const png = fs.readFileSync(path.join(__dirname, "..", "app", "apple-touch-icon.png"));
+  assert.strictEqual(png.readUInt32BE(16), 180); assert.strictEqual(png.readUInt32BE(20), 180);
+});
+
+t("Barrierefreiheit im Code: Warnungen als Alert, Herzen mit Text, Eingabetaste, Beenden mit Rückfrage", () => {
+  const src = fs.readFileSync(path.join(__dirname, "..", "app", "app.js"), "utf8");
+  assert.ok((src.match(/class="warn"[^>]*role="alert"/g) || []).length >= 2, "Warnungen ohne role=alert");
+  assert.ok(/aria-label="\$\{n\} von \$\{G\.LIVES\} Leben"/.test(src), "Herzen ohne Textalternative");
+  assert.ok(/e\.key !== "Enter"/.test(src), "Eingabetaste nicht belegt");
+  assert.ok(/confirm\("Spiel wirklich beenden/.test(src), "Beenden ohne Rückfrage");
+  assert.ok(/<label class="who" for="q">/.test(src), "Eingabefeld ohne Label");
+  assert.ok(!/aria-label="Entfernen"/.test(src));
+});
+
+t("Kontraste (WCAG): Text mind. 4,5:1, Ränder von Bedienelementen mind. 3:1", () => {
+  const css = fs.readFileSync(path.join(__dirname, "..", "app", "style.css"), "utf8");
+  const v = n => (css.match(new RegExp("--" + n + ":\\s*(#[0-9a-fA-F]{6})")) || [])[1];
+  const lum = h => { const c = [1, 3, 5].map(i => parseInt(h.slice(i, i + 2), 16) / 255).map(x => x <= 0.03928 ? x / 12.92 : ((x + 0.055) / 1.055) ** 2.4); return 0.2126 * c[0] + 0.7152 * c[1] + 0.0722 * c[2]; };
+  const cr = (a, b) => { const [x, y] = [lum(a), lum(b)].sort((p, q) => q - p); return (x + 0.05) / (y + 0.05); };
+  for (const [fg, bg, min] of [["text", "bg", 4.5], ["muted", "bg", 4.5], ["muted", "card", 4.5], ["accent", "bg", 4.5],
+                               ["accent-text", "accent", 4.5], ["bad", "bg", 4.5], ["warn", "bg", 4.5], ["field", "bg", 3], ["field", "card", 3]]) {
+    const r = cr(v(fg), v(bg));
+    assert.ok(r >= min, `${fg} auf ${bg}: ${r.toFixed(2)}:1 (mind. ${min}:1)`);
+  }
+});
+
 console.log(`\n${n} Tests bestanden`);

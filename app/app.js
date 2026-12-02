@@ -1,6 +1,6 @@
 /* Oberfläche: Ein Handy wird reihum weitergegeben, Eingaben bleiben verdeckt. */
 (() => {
-  const VERSION = "0.2.0";
+  const VERSION = "0.2.1";
   const BUILD = "__BUILD__";   // wird beim Veröffentlichen durch die Commit-Kennung ersetzt (siehe .github/workflows/pages.yml)
   const buildLabel = BUILD.startsWith("__") ? "lokal" : BUILD;
   const G = window.Game;
@@ -21,11 +21,24 @@
   };
 
   const esc = s => String(s).replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
-  const hearts = n => "❤".repeat(n) + "<span class='muted'>" + "♡".repeat(Math.max(0, G.LIVES - n)) + "</span>";
+  const hearts = n => `<span role="img" aria-label="${n} von ${G.LIVES} Leben"><span aria-hidden="true">${"❤".repeat(n)}<span class="muted">${"♡".repeat(Math.max(0, G.LIVES - n))}</span></span></span>`;
+  const say = msg => { const el = document.getElementById("live"); if (el) el.textContent = msg; };   // Ansage für Screenreader
   let vvCleanup = null;
-  const html = h => {
+  /** Rendert einen Bildschirm. Mit `keep` (Selektor) bleiben Scrollposition und Fokus beim Umschalten erhalten,
+   *  sonst geht es nach oben und der Fokus auf die Überschrift (damit Screenreader den neuen Bildschirm ansagen). */
+  const html = (h, keep) => {
     if (vvCleanup) { vvCleanup(); vvCleanup = null; }
-    root.innerHTML = h; window.scrollTo(0, 0);
+    const y = window.scrollY;
+    root.innerHTML = h;
+    if (keep) {
+      window.scrollTo(0, y);
+      const el = root.querySelector(keep);
+      if (el) el.focus({ preventScroll: true });
+      return;
+    }
+    window.scrollTo(0, 0);
+    const f = root.querySelector("[data-focus], h1, h2");
+    if (f) { f.tabIndex = -1; f.focus({ preventScroll: true }); }
   };
 
   /** Hält die Eingabeansicht im sichtbaren Bereich über der Handy-Tastatur (visualViewport). */
@@ -57,7 +70,10 @@
   const hasDup = nm => new Set(nm.map(n => n.toLowerCase())).size !== nm.length;
 
   /* ---------- Einstellungen ---------- */
-  function setup() {
+  const startHint = (nm, dup, n) => dup ? "Namen müssen verschieden sein." : nm.length < 1 ? "Gib mindestens einen Spielernamen ein."
+    : !n ? "Keine Rangliste passt zu deiner Auswahl." : "";
+
+  function setup(keep) {
     const c = S.cfg;
     const solo = namedPlayers().length === 1;
     if (solo) c.mode = "punkte";   // Leben-Modus braucht Gegner
@@ -76,7 +92,7 @@
         <div class="row" style="margin-bottom:8px">
           <input type="text" data-i="${i}" value="${esc(p)}" placeholder="Spieler ${i + 1}" aria-label="Spieler ${i + 1}" maxlength="20"
                  autocomplete="off" autocorrect="off" spellcheck="false" enterkeyhint="done" data-lpignore="true" data-form-type="other">
-          ${c.players.length > 1 ? `<button class="small" data-del="${i}" aria-label="Entfernen">✕</button>` : ""}
+          ${c.players.length > 1 ? `<button class="small" data-del="${i}" aria-label="Spieler ${i + 1} entfernen">✕</button>` : ""}
         </div>`).join("")}
       </div>
       ${c.players.length < 8 ? `<button class="btn ghost" id="add" style="margin-top:0">+ Spieler</button>` : ""}
@@ -93,20 +109,23 @@
       <h2>Zeitlimit pro Runde <span class="soon">nur online</span></h2>
       <div class="chips">
         <button class="chip" aria-pressed="true" disabled>Ohne</button>
-        <button class="chip" aria-pressed="false" disabled>15 s</button>
-        <button class="chip" aria-pressed="false" disabled>30 s</button>
-        <button class="chip" aria-pressed="false" disabled>60 s</button>
+        <button class="chip" aria-pressed="false" disabled>15&nbsp;s</button>
+        <button class="chip" aria-pressed="false" disabled>30&nbsp;s</button>
+        <button class="chip" aria-pressed="false" disabled>60&nbsp;s</button>
       </div>
       <p class="muted small-text">Auch ohne Limit: Haben alle bis auf einen geantwortet, hat der Letzte 30 Sekunden.
         Wer nicht rechtzeitig antwortet, zählt als „nicht in der Liste“.</p>
       <h2>Schwierigkeit</h2>
       <div class="chips">${DIFFS.map(([d, l]) => `<button class="chip" data-diff="${d}" aria-pressed="${c.diffs.includes(d)}">${l}</button>`).join("")}</div>
-      <h2>Wettbewerbe</h2>
+      <div class="sectionhead"><h2>Wettbewerbe</h2>
+        <div class="row"><button class="small" data-all="1">Alle</button><button class="small" data-all="0">Keine</button></div></div>
       <div class="chips">${COMPS.map(([k, l]) => `<button class="chip" data-comp="${k}" aria-pressed="${c.comps.includes(k)}">${l}</button>`).join("")}</div>
       <p class="muted" style="margin-top:14px">${eligible.length} Ranglisten passen</p>
-      <p class="warn" id="warn">${dup ? "Namen müssen verschieden sein." : ""}</p>
-      <button class="btn" id="start" ${nm.length < 1 || dup || !eligible.length ? "disabled" : ""}>Spiel starten</button>
-      <div class="card online-card" aria-disabled="true">
+      <div class="actionbar">
+        <p class="warn" id="warn" role="alert">${startHint(nm, dup, eligible.length)}</p>
+        <button class="btn" id="start" ${nm.length < 1 || dup || !eligible.length ? "disabled" : ""}>Spiel starten</button>
+      </div>
+      <div class="card online-card">
         <div class="row" style="justify-content:space-between"><strong>Online spielen</strong><span class="soon">bald</span></div>
         <p class="muted small-text">Jeder spielt auf seinem eigenen Handy. Raum erstellen und den Code an Freunde schicken.</p>
         <button class="btn" disabled>Raum erstellen</button>
@@ -118,24 +137,26 @@
       </div>
       ${sourcesBlock()}
       ${privacyBlock()}
-      <p class="muted small-text center versionline">Version ${VERSION} · Build ${esc(buildLabel)}</p>`);
+      <p class="muted small-text center versionline">Version ${VERSION} · Build ${esc(buildLabel)}</p>`, keep);
 
     root.querySelectorAll("input[data-i]").forEach(inp => inp.addEventListener("input", () => {
       const wasSolo = namedPlayers().length === 1;
       c.players[+inp.dataset.i] = inp.value;
       const n2 = namedPlayers(), d = hasDup(n2);
-      if ((n2.length === 1) !== wasSolo) { const pos = inp.selectionStart, i = inp.dataset.i; setup();
+      if ((n2.length === 1) !== wasSolo) { const pos = inp.selectionStart, i = inp.dataset.i; setup(`input[data-i="${i}"]`);
         const again = root.querySelector(`input[data-i="${i}"]`); again.focus(); again.setSelectionRange(pos, pos); return; }
       root.querySelector("#start").disabled = n2.length < 1 || d || !eligible.length;
-      root.querySelector("#warn").textContent = d ? "Namen müssen verschieden sein." : "";
+      root.querySelector("#warn").textContent = startHint(n2, d, eligible.length);
     }));
-    root.querySelectorAll("[data-del]").forEach(b => b.onclick = () => { c.players.splice(+b.dataset.del, 1); setup(); });
-    const add = root.querySelector("#add"); if (add) add.onclick = () => { c.players.push(""); setup(); };
+    root.querySelectorAll("[data-del]").forEach(b => b.onclick = () => { c.players.splice(+b.dataset.del, 1); setup("#add"); });
+    const add = root.querySelector("#add"); if (add) add.onclick = () => { c.players.push(""); setup(`input[data-i="${c.players.length - 1}"]`); };
     const toggle = (arr, v) => { const i = arr.indexOf(v); i < 0 ? arr.push(v) : arr.splice(i, 1); };
-    root.querySelectorAll("[data-mode]").forEach(b => b.onclick = () => { c.mode = b.dataset.mode; setup(); });
-    root.querySelectorAll("[data-rounds]").forEach(b => b.onclick = () => { c.rounds = +b.dataset.rounds; setup(); });
-    root.querySelectorAll("[data-diff]").forEach(b => b.onclick = () => { toggle(c.diffs, +b.dataset.diff); setup(); });
-    root.querySelectorAll("[data-comp]").forEach(b => b.onclick = () => { toggle(c.comps, b.dataset.comp); setup(); });
+    root.querySelectorAll("[data-mode]").forEach(b => b.onclick = () => { c.mode = b.dataset.mode; setup(`[data-mode="${b.dataset.mode}"]`); });
+    root.querySelectorAll("[data-rounds]").forEach(b => b.onclick = () => { c.rounds = +b.dataset.rounds; setup(`[data-rounds="${b.dataset.rounds}"]`); });
+    root.querySelectorAll("[data-diff]").forEach(b => b.onclick = () => { toggle(c.diffs, +b.dataset.diff); setup(`[data-diff="${b.dataset.diff}"]`); });
+    root.querySelectorAll("[data-comp]").forEach(b => b.onclick = () => { toggle(c.comps, b.dataset.comp); setup(`[data-comp="${b.dataset.comp}"]`); });
+    root.querySelectorAll("[data-all]").forEach(b => b.onclick = () => {
+      c.comps = b.dataset.all === "1" ? COMPS.map(x => x[0]) : []; setup(`[data-all="${b.dataset.all}"]`); });
     root.querySelector("#start").onclick = startGame;
   }
 
@@ -201,12 +222,13 @@
   const nameOf = id => S.players.find(p => p.id === id).name;
 
   /** Klar strukturierte Frage: Gegenstand, Frage, Aufgabe, gesuchter Platz, Hinweise. */
-  function header() {
+  function header(quit = true) {
     const r = S.round, m = r.list;
     const prog = S.mode === "punkte" ? `Runde ${S.roundNo} von ${S.rounds}` : `Runde ${S.roundNo}`;
     return `<div class="card">
       <div class="row" style="justify-content:space-between">
-        <span class="badge">${esc(m.subject.toUpperCase())}</span><span class="muted">${prog}</span>
+        <span class="badge">${esc(m.subject.toUpperCase())}</span>
+        <span class="head-actions"><span class="muted">${prog}</span>${quit ? `<button class="small quit" data-quit>Beenden</button>` : ""}</span>
       </div>
       <div class="cat">${esc(m.question)}</div>
       <div class="muted">${esc(m.ask)}</div>
@@ -231,10 +253,17 @@
     ? `<span class="hearts">${hearts(S.lives[id])}</span>`
     : `<span class="muted">${S.totals[id]} Punkte bisher</span>`;
 
+  /** "Beenden": zurück zu den Einstellungen, mit Rückfrage, weil der Spielstand verloren geht. */
+  function bindQuit() {
+    root.querySelectorAll("[data-quit]").forEach(b => b.onclick = () => {
+      if (confirm("Spiel wirklich beenden? Der Spielstand geht verloren.")) setup();
+    });
+  }
+
   function handover() {
     const r = S.round, id = r.order[r.pos];
     html(`${header()}
-      <div class="card center">
+      <div class="card center" data-focus>
         <p class="muted">${S.players.length === 1 ? "Du bist dran" : "Handy übergeben an"}</p>
         <div class="big" style="font-size:2.2rem">${esc(nameOf(id))}</div>
         <p>${status(id)}</p>
@@ -242,6 +271,7 @@
       <button class="btn" id="go">Ich bin bereit</button>
       ${S.players.length > 1 ? `<p class="muted center">Die anderen schauen weg.</p>` : ""}`);
     root.querySelector("#go").onclick = () => input(id);
+    bindQuit();
   }
 
   function input(id) {
@@ -249,27 +279,36 @@
     let chosen = null;
     html(`<div class="inputscreen">
       ${compactHeader()}
-      <div class="who">${esc(nameOf(id))}: ${esc(r.list.ask)}</div>
+      <label class="who" for="q">${esc(nameOf(id))}: ${esc(r.list.ask)}</label>
       <!-- type=search + neutrale Beschriftung: Safari bietet dort kein "Kontakt ausfüllen" und keine Namensvorschläge an -->
-      <input type="search" id="q" name="rq-suche" placeholder="Hier eintippen" aria-label="Suche"
+      <input type="search" id="q" name="rq-suche" placeholder="Tippen zum Suchen …" aria-controls="sugg"
              autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false"
              enterkeyhint="done" inputmode="text" data-lpignore="true" data-form-type="other">
       <button class="btn" id="ok" disabled>Bestätigen</button>
-      <p class="warn" id="warn"></p>
-      <ul class="sugg" id="sugg"></ul>
+      <p class="warn" id="warn" role="alert"></p>
+      <ul class="sugg" id="sugg" aria-label="Vorschläge"></ul>
     </div>`);
     vvCleanup = fitToKeyboard();
     const q = root.querySelector("#q"), sugg = root.querySelector("#sugg"),
           ok = root.querySelector("#ok"), warn = root.querySelector("#warn");
     q.focus();
-    const draw = () => {
-      const hits = G.search(S.names[type], type, q.value, 8);
+    let hits = [];
+    const draw = announce => {
+      hits = G.search(S.names[type], type, q.value, 8);
+      if (announce) say(!q.value.trim() ? "" : hits.length ? `${hits.length} Vorschläge` : "Keine Vorschläge");
       sugg.innerHTML = hits.map(n => `<li><button data-n="${esc(n)}" aria-pressed="${n === chosen}">${esc(n)}</button></li>`).join("");
       sugg.querySelectorAll("button").forEach(b => b.onclick = () => {
         chosen = b.dataset.n; warn.textContent = ""; ok.disabled = false; draw();
       });
     };
-    q.addEventListener("input", () => { chosen = null; ok.disabled = true; warn.textContent = ""; draw(); });
+    q.addEventListener("input", () => { chosen = null; ok.disabled = true; warn.textContent = ""; draw(true); });
+    // Eingabetaste: ersten Vorschlag nehmen (falls noch keiner gewählt) und bestätigen, spart den Tipp auf "Bestätigen"
+    q.addEventListener("keydown", e => {
+      if (e.key !== "Enter") return;
+      e.preventDefault();
+      if (!chosen && hits.length) { chosen = hits[0]; ok.disabled = false; draw(); }
+      if (chosen) ok.click();
+    });
     ok.onclick = () => {
       if (!chosen) return;
       if (r.taken.has(chosen)) {
@@ -298,25 +337,27 @@
       over = S.roundNo >= S.rounds;
     }
     const lastCol = S.mode === "leben" ? "Abstand" : "Punkte";
-    html(`${header()}
+    html(`${header(!over)}
       <h2>Auflösung</h2>
       ${note ? `<p class="muted">${note}</p>` : ""}
       <table>
-        <tr><th>Spieler</th><th>Nannte</th><th>${lastCol}</th></tr>
+        <caption class="sr-only">Antworten dieser Runde</caption>
+        <tr><th scope="col">Spieler</th><th scope="col">Nannte</th><th scope="col">${lastCol}</th></tr>
         ${res.rows.map(x => `<tr class="${S.mode === "leben" && x.loses ? "lose" : ""}">
           <td>${esc(nameOf(x.id))}<br>${S.mode === "leben" ? `<span class="hearts">${hearts(S.lives[x.id])}</span>` : `<span class="muted">gesamt ${S.totals[x.id]}</span>`}</td>
           <td>${esc(x.name || "–")}<br><span class="muted">${x.listed ? `Platz ${x.rank} · ${x.value} ${unit}` : `nicht in der Liste, zählt als Platz ${x.effRank}`}</span></td>
           <td>${S.mode === "leben" ? x.dist : "+" + x.points}${S.mode === "leben" && x.loses ? `<br><span class="pill">−1 ❤</span>` : ""}</td></tr>`).join("")}
       </table>
       <h2>Zum Vergleich</h2>
-      <table class="sol">${sol.map(g => `<tr class="${g.hit ? "hit" : ""}"><td>${g.rank}.</td>
+      <table class="sol"><caption class="sr-only">Einträge um den gesuchten Rang</caption>${sol.map(g => `<tr class="${g.hit ? "hit" : ""}"><td>${g.rank}.</td>
         <td>${g.names.map(esc).join(", ")}${g.more ? ` <span class="muted">und ${g.more} weitere</span>` : ""}</td>
         <td>${g.value} ${unit}</td></tr>`).join("")}</table>
       <p class="muted small-text">${esc(r.meta.period)} · Quelle: ${esc(r.list.source)}${r.list.license ? " · " + esc(r.list.license) : ""}</p>
       ${over ? finale() : `<div class="actionbar"><button class="btn" id="next">Nächste Runde</button></div>`}`);
     const nx = root.querySelector("#next"); if (nx) nx.onclick = newRound;
     const again = root.querySelector("#again"); if (again) again.onclick = startGame;
-    const menu = root.querySelector("#menu"); if (menu) menu.onclick = setup;
+    const menu = root.querySelector("#menu"); if (menu) menu.onclick = () => setup();
+    bindQuit();
   }
 
   function finale() {

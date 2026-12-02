@@ -12,7 +12,7 @@
     { n: "Chris", on: true, ready: false, lives: 3 },
     { n: "Dana", on: false, ready: false, lives: 1 },
   ];
-  const hearts = n => "❤".repeat(n) + "<span class='muted'>" + "♡".repeat(3 - n) + "</span>";
+  const hearts = n => `<span role="img" aria-label="${n} von 3 Leben"><span aria-hidden="true">${"❤".repeat(n)}<span class="muted">${"♡".repeat(3 - n)}</span></span></span>`;
   const head = () => `<div class="card compact">
       <div class="row" style="justify-content:space-between"><span class="badge">SPIELER</span><span>Gesucht: <strong class="accent">Platz 23</strong></span></div>
       <div class="qtext">Welcher Spieler hat bei Männer-Weltmeisterschaften 1930–2022 die meisten Spiele bestritten?</div></div>`;
@@ -36,10 +36,10 @@
       <div class="actionbar"><button class="btn ghost">Raum verlassen</button></div>`,
     countdown: () => `
       <div class="countdown"><div class="muted">Runde 2 von 10</div><div class="muted">Die Frage erscheint in</div>
-        <div class="count" id="count">3</div><div class="muted small-text">Alle sind bereit.</div></div>
+        <div class="count" id="count" role="timer" aria-live="assertive" aria-atomic="true">3</div><div class="muted small-text">Alle sind bereit.</div></div>
       <div class="actionbar"><button class="btn ghost" id="replay">Countdown erneut abspielen</button></div>`,
     eingabe: () => `<div class="inputscreen static">${timer(18, 60)}${head()}
-      <div class="who">Ben: Nenne einen Spieler.</div>
+      <label class="who">Ben: Nenne einen Spieler.</label>
       <input type="search" value="ron" aria-label="Suche" readonly>
       <button class="btn">Bestätigen</button>
       <p class="muted small-text center" style="margin:6px 0 0">2 von 4 haben geantwortet</p>
