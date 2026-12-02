@@ -1,5 +1,8 @@
 /* Oberfläche: Ein Handy wird reihum weitergegeben, Eingaben bleiben verdeckt. */
 (() => {
+  const VERSION = "0.2.0";
+  const BUILD = "__BUILD__";   // wird beim Veröffentlichen durch die Commit-Kennung ersetzt (siehe .github/workflows/pages.yml)
+  const buildLabel = BUILD.startsWith("__") ? "lokal" : BUILD;
   const G = window.Game;
   const root = document.getElementById("app");
   const UNIT = { punkte: "Punkte", tore: "Tore", siege: "Siege", gegentore: "Gegentore", niederlagen: "Niederlagen",
@@ -63,6 +66,11 @@
     html(`
       <h1>Fußball-Quiz</h1>
       <p class="muted">Gesucht ist ein Platz in einer Rangliste. Du nennst einen Spieler, Verein oder eine Nation. Je näher am gesuchten Platz, desto besser.</p>
+      <h2>Spielart</h2>
+      <div class="chips">
+        <button class="chip" aria-pressed="true">Ein Handy</button>
+        <button class="chip" aria-pressed="false" disabled title="Kommt bald">Online <span class="soon">bald</span></button>
+      </div>
       <h2>Spieler</h2>
       <div id="players">${c.players.map((p, i) => `
         <div class="row" style="margin-bottom:8px">
@@ -82,6 +90,15 @@
         ? `${G.LIVES} Leben. Wer am weitesten vom gesuchten Platz weg ist, verliert ein Leben. Wer zuletzt übrig ist, gewinnt.`
         : "Der Abstand zum gesuchten Platz sind deine Punkte (Platz 15 bei gesuchtem Platz 9 = 6 Punkte). Wer nach allen Runden die wenigsten hat, gewinnt."}</p>
       ${c.mode === "punkte" ? `<h2>Runden</h2><div class="chips">${ROUNDS.map(n => `<button class="chip" data-rounds="${n}" aria-pressed="${c.rounds === n}">${n}</button>`).join("")}</div>` : ""}
+      <h2>Zeitlimit pro Runde <span class="soon">nur online</span></h2>
+      <div class="chips">
+        <button class="chip" aria-pressed="true" disabled>Ohne</button>
+        <button class="chip" aria-pressed="false" disabled>15 s</button>
+        <button class="chip" aria-pressed="false" disabled>30 s</button>
+        <button class="chip" aria-pressed="false" disabled>60 s</button>
+      </div>
+      <p class="muted small-text">Auch ohne Limit: Haben alle bis auf einen geantwortet, hat der Letzte 30 Sekunden.
+        Wer nicht rechtzeitig antwortet, zählt als „nicht in der Liste“.</p>
       <h2>Schwierigkeit</h2>
       <div class="chips">${DIFFS.map(([d, l]) => `<button class="chip" data-diff="${d}" aria-pressed="${c.diffs.includes(d)}">${l}</button>`).join("")}</div>
       <h2>Wettbewerbe</h2>
@@ -89,7 +106,19 @@
       <p class="muted" style="margin-top:14px">${eligible.length} Ranglisten passen</p>
       <p class="warn" id="warn">${dup ? "Namen müssen verschieden sein." : ""}</p>
       <button class="btn" id="start" ${nm.length < 1 || dup || !eligible.length ? "disabled" : ""}>Spiel starten</button>
-      ${sourcesBlock()}`);
+      <div class="card online-card" aria-disabled="true">
+        <div class="row" style="justify-content:space-between"><strong>Online spielen</strong><span class="soon">bald</span></div>
+        <p class="muted small-text">Jeder spielt auf seinem eigenen Handy. Raum erstellen und den Code an Freunde schicken.</p>
+        <button class="btn" disabled>Raum erstellen</button>
+        <div class="row two">
+          <input type="text" placeholder="Raumcode" aria-label="Raumcode" maxlength="4" disabled autocomplete="off" autocorrect="off" spellcheck="false">
+          <button class="btn ghost" disabled>Beitreten</button>
+        </div>
+        <a class="linkbtn" href="?vorschau=lobby">Layout-Vorschau ansehen</a>
+      </div>
+      ${sourcesBlock()}
+      ${privacyBlock()}
+      <p class="muted small-text center versionline">Version ${VERSION} · Build ${esc(buildLabel)}</p>`);
 
     root.querySelectorAll("input[data-i]").forEach(inp => inp.addEventListener("input", () => {
       const wasSolo = namedPlayers().length === 1;
@@ -126,6 +155,22 @@
       die Auswertungen hier sind entsprechend ebenfalls unter CC BY-SA 4.0 nutzbar. Änderungen: Werte wurden
       gekürzt, zusammengeführt und neu gerankt.</p>
       <ul class="small-text muted">${items}</ul></details>`;
+  }
+
+  /** Kurzer Datenschutzhinweis (Stand 02.12.2026). */
+  function privacyBlock() {
+    return `<details class="sources"><summary class="muted">Datenschutz</summary>
+      <div class="small-text muted">
+        <p><strong>Ein-Handy-Modus:</strong> Die App läuft in deinem Browser. Eingaben und Spielstand verlassen dein Gerät nicht.
+        Auf dem Gerät gespeichert werden nur dein Rekord im Einzelspiel und, falls du sie nutzt, ausgeschaltete Fragen.
+        Es gibt keine Konten, keine Werbung und kein Tracking.</p>
+        <p><strong>Hosting:</strong> Die Seite liegt bei GitHub Pages. Beim Aufruf verarbeitet GitHub technisch notwendig deine
+        IP-Adresse (siehe Datenschutzerklärung von GitHub).</p>
+        <p><strong>Online-Modus (noch nicht aktiv):</strong> Dafür wird Firebase von Google genutzt. Gespeichert werden dein
+        gewählter Anzeigename, eine zufällige anonyme Nutzer-ID und die Spielzüge im Raum; Google verarbeitet dabei deine
+        IP-Adresse. Räume werden nach dem Spiel gelöscht, spätestens nach 24 Stunden.</p>
+        <p>Privates, nicht kommerzielles Hobbyprojekt. Kontakt: GitHub-Profil <em>lobi1994</em>.</p>
+      </div></details>`;
   }
 
   function startGame() {
@@ -301,6 +346,15 @@
 
   /* ---------- Start ---------- */
   async function init() {
+    const vp = new URLSearchParams(location.search).get("vorschau");
+    if (vp !== null) {                              // Layout-Vorschau der Online-Bildschirme (nur Beispieldaten)
+      const sc = document.createElement("script");
+      sc.src = "preview.js";
+      sc.onload = () => window.Vorschau(root, vp);
+      sc.onerror = () => html(`<p class="warn">Vorschau konnte nicht geladen werden.</p>`);
+      document.head.appendChild(sc);
+      return;
+    }
     try {
       [S.index, S.names] = await Promise.all(["index", "names"].map(f => fetch(`data/${f}.json`).then(r => r.json())));
       // Deaktivierte Fragen: lokale Auswahl (aus fragen.html) hat Vorrang vor der veröffentlichten disabled.json

@@ -35,8 +35,16 @@ node tests/game.test.js                        # Spiellogik und Daten testen
 - **Nicht möglich (keine freie, tiefe Quelle):** Premier-League-Tore (nur ~45), Champions-/Europa-League-Torschützen (nur 50/20–40), Karten und Vorlagen pro Spieler in den Ligen, WM-Karten pro Spieler (nur 2–6 verschiedene Werte). OpenLigaDB liefert Bundesliga-Torschützen seit 2010, aber meist nur als „Reus“ oder „A. Kramaric“, daher nicht verwendet (`build_openliga_lists` bleibt ausgeschaltet).
 - Echte ewige Vereinstabellen (vor 2010) sind noch offen.
 
+## Version
+Die Version steht unten auf der Startseite („Version 0.2.0 · Build abc1234“). Die Versionsnummer steht in `app/app.js` (`VERSION`),
+die Build-Kennung (Commit) setzt der Workflow beim Veröffentlichen ein; lokal steht dort „lokal“. Bei Fehlern bitte beides nennen.
+
+## Mehrspieler (in Planung)
+Entwurf und Entscheidungen: `docs/mehrspieler-entwurf.md`. Die Online-Knöpfe auf der Startseite sind bereits da, aber blind
+geschaltet. Layout-Vorschau mit Beispieldaten: `?vorschau=lobby` (weitere: `gast`, `countdown`, `eingabe`, `warten`, `aufloesung`, `ende`).
+
 ## Offen
-- Mehrspieler auf getrennten Handys (Firebase Realtime Database, Spark-Tarif).
+- Mehrspieler auf getrennten Handys (Firebase Realtime Database, Spark-Tarif), siehe Entwurf.
 - Deutsche Namen für Nationen sind nur für gängige Länder hinterlegt.
 - Recht: keine Logos, „Bundesliga" nicht im App-Namen, Datenbankrecht (§ 87b UrhG).
 

@@ -270,4 +270,21 @@ t("Vergleichsanzeige: mit unbegrenzter Namenszahl erscheinen alle Namen eines Ra
   assert.strictEqual(hit.more, 0);
 });
 
+t("Version: Semver in app.js, Build-Platzhalter für den Workflow vorhanden", () => {
+  const src = fs.readFileSync(path.join(__dirname, "..", "app", "app.js"), "utf8");
+  assert.ok(/const VERSION = "\d+\.\d+\.\d+";/.test(src), "VERSION fehlt");
+  assert.ok(src.includes('const BUILD = "__BUILD__";'), "Build-Platzhalter fehlt (Workflow ersetzt ihn)");
+  const wf = fs.readFileSync(path.join(__dirname, "..", ".github", "workflows", "pages.yml"), "utf8");
+  assert.ok(wf.includes("__BUILD__"), "Workflow ersetzt den Platzhalter nicht");
+  assert.ok(wf.includes("rm -f _site/fragen.html"), "fragen.html muss aus dem Deployment entfernt werden");
+});
+
+t("Online-Elemente sind blind geschaltet und die Vorschau existiert", () => {
+  const src = fs.readFileSync(path.join(__dirname, "..", "app", "app.js"), "utf8");
+  assert.ok(/<button class="btn" disabled>Raum erstellen/.test(src));
+  assert.ok(/<button class="btn ghost" disabled>Beitreten/.test(src));
+  assert.ok(fs.existsSync(path.join(__dirname, "..", "app", "preview.js")));
+  assert.ok(/Datenschutz/.test(src));
+});
+
 console.log(`\n${n} Tests bestanden`);

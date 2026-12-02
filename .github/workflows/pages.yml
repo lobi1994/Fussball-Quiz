@@ -32,6 +32,9 @@ jobs:
           mkdir _site
           cp -r app/. _site/
           rm -f _site/fragen.html
+          # Build-Kennung (Commit) in die App schreiben, damit die Version in der App prüfbar ist
+          sed -i "s/\"__BUILD__\"/\"${GITHUB_SHA::7}\"/" _site/app.js
+          grep -q "\"${GITHUB_SHA::7}\"" _site/app.js
 
       - uses: actions/configure-pages@v6
       - uses: actions/upload-pages-artifact@v5
