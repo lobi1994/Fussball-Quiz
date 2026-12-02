@@ -12,8 +12,10 @@ Du brauchst dafür ein Google-Konto. Alles passiert in der [Firebase-Konsole](ht
 ## 2. Anonyme Anmeldung einschalten
 1. Menü **Sicherheit → Authentication** („Build → Authentication"), dort **Jetzt starten** („Get started").
 2. Tab **Anmeldemethode** („Sign-in method") → **Anonym** („Anonymous") → **Aktivieren** → **Speichern**.
-3. Tab **Einstellungen** („Settings") → **Autorisierte Domains** („Authorized domains") → **Domain hinzufügen** → `lobi1994.github.io`
-   (`localhost` ist schon eingetragen).
+3. *Optional:* Tab **Einstellungen** („Settings"), dort die Liste der **autorisierten Domains** („Authorized domains") suchen und
+   `lobi1994.github.io` hinzufügen (`localhost` ist schon eingetragen). Der Punkt heißt je nach Konsole etwas anders oder steht
+   weiter unten. Für die anonyme Anmeldung ist er vermutlich nicht nötig; erst wenn beim Test ein Fehler mit
+   „unauthorized-domain" erscheint, holen wir es nach.
 
 Anonym heißt: kein Konto, keine E-Mail. Jedes Handy bekommt nur eine zufällige ID.
 
