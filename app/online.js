@@ -3,7 +3,7 @@
   const A = window.App, G = window.Game, R = window.Room, N = window.Net;
   const esc = A.esc;
   let room = null, off = null, hostTimer = null, tickTimer = null;
-  let curKey = null, renderToken = 0, busy = false, myName = "";
+  let curKey = null, renderToken = 0, busy = false, myName = "", qrOpen = false, lastScored = null;
   const used = new Set();                                  // schon gezogene Fragen dieses Spiels (nur beim Host)
 
   const me = () => N.uid();
@@ -109,8 +109,17 @@
         return;
       case "input": if (key !== curKey) showAsync(key, inputHtml, bindInput); return;
       case "waiting": case "watching": return void showAsync(key, waitHtml(ph), bindLeave);
-      case "reveal": case "over": return void showAsync(key, revealHtml(ph), bindReveal);
+      case "reveal": case "over": if (ph.phase === "over") recordOnce(); return void showAsync(key, revealHtml(ph), bindReveal);
     }
+  }
+
+  /** Am Spielende im Punkte-Modus das eigene Ergebnis in die Bestenliste dieses Geräts eintragen (einmal je Spiel). */
+  function recordOnce() {
+    if (room.settings.mode !== "punkte" || !room.round) return;
+    const id = room.created + ":" + room.round.startAt, sc = room.scores && room.scores[me()];
+    if (lastScored === id || !sc) return;
+    lastScored = id;
+    A.record({ name: myName, points: sc.points, rounds: room.settings.rounds, online: true, diffs: vals(room.settings.diffs).sort(), comps: vals(room.settings.comps).length });
   }
 
   /** Läuft alle 250 ms: Countdown-Zahl, Zeitbalken und Phasenwechsel durch Zeit (Countdown zu Ende, Zeit abgelaufen). */
@@ -156,7 +165,9 @@
     const onlineCount = ids.filter(id => room.players[id].online !== false).length;
     return `<header class="hero"><h1 class="wordmark" data-focus>Raum ${esc(N.code())}</h1></header>
       <section class="panel center"><div class="label">Raumcode</div><div class="roomcode" aria-label="Raumcode ${esc(N.code().split("").join(" "))}">${esc(N.code())}</div>
-        <div class="row two"><button class="btn ghost" id="share">Link teilen</button><button class="btn ghost" id="copy">Code kopieren</button></div>
+        <div class="row two"><button class="btn ghost" id="share">Link teilen</button><button class="btn ghost" id="qrbtn" aria-expanded="${qrOpen}">QR-Code</button></div>
+        <div class="qrbox" id="qrbox" ${qrOpen ? "" : "hidden"}></div>
+        <button class="textbtn" id="copy">Code kopieren</button>
         <p class="muted small-text" id="shared" role="status"></p></section>
       <section class="panel" aria-labelledby="h-pl"><h2 class="label" id="h-pl">Spieler (${ids.length} von ${R.MAX_PLAYERS})</h2>
         <ul class="plist">${ids.map(id => `<li><span class="dot ${room.players[id].online !== false ? "on" : ""}" aria-hidden="true"></span>${esc(nm(id))}${id === room.host ? ' <span class="tag">Host</span>' : ""}${id === me() ? ' <span class="muted">(du)</span>' : ""}${room.players[id].online === false ? ' <span class="muted">offline</span>' : ""}</li>`).join("")}</ul></section>
@@ -173,10 +184,14 @@
     const say = t => { const e = document.getElementById("shared"); if (e) e.textContent = t; };
     const copy = async txt => { try { await navigator.clipboard.writeText(txt); return true; } catch (e) { return false; } };
     document.getElementById("share").onclick = async () => {
-      if (navigator.share) { try { await navigator.share({ title: "Fußball-Quiz", text: `Komm in meinen Raum (Code ${N.code()}):`, url: link }); return; } catch (e) { if (e && e.name === "AbortError") return; } }
-      say((await copy(link)) ? "Link kopiert." : link);
+      const r = await A.shareLink(link, `Komm in meinen Raum beim Fußball-Quiz (Code ${N.code()}):`);
+      say(r === "copied" ? "Link kopiert." : r === "failed" ? link : "");
     };
     document.getElementById("copy").onclick = async () => say((await copy(N.code())) ? "Code kopiert." : "Code: " + N.code());
+    const box = document.getElementById("qrbox"), qb = document.getElementById("qrbtn");
+    const drawQr = () => A.qrInto(box, link).catch(() => { box.textContent = "QR-Code konnte nicht erstellt werden."; });
+    if (qrOpen) drawQr();
+    qb.onclick = () => { qrOpen = !qrOpen; box.hidden = !qrOpen; qb.setAttribute("aria-expanded", String(qrOpen)); if (qrOpen) drawQr(); };
     const st = document.getElementById("startgame");
     if (st) st.onclick = async () => {
       st.disabled = true;
@@ -298,6 +313,7 @@
           <h2 class="winner" id="winner" data-focus>${esc(title)}</h2><p class="muted">${leben ? "gewinnt das Spiel" : win.length > 1 ? "gewinnen" : "gewinnt"}</p></section>
           <ol class="results standing" aria-label="Platzierung">${stand.map((x, i) => `<li class="result${x.place === 1 ? " best" : ""}" style="--i:${i}"><span class="place">${x.place}</span>
             <div class="who2"><div class="nm">${esc(nm(x.id))}</div></div><div class="dist">${leben ? A.hearts(sc(x.id).lives) : `<span class="num">${sc(x.id).points}</span><span class="cap">Punkte</span>`}</div></li>`).join("")}</ol>
+          ${leben ? "" : '<p class="muted small-text center">Dein Ergebnis steht in deiner Bestenliste.</p>'}
           <h2 class="label sectionlabel">Letzte Runde</h2>`;
         bar = `<div class="actionbar">${room.host === me() ? '<button class="btn" id="again">Nochmal spielen</button>' : '<p class="muted center small-text">Der Host kann eine neue Runde starten.</p>'}${leaveBtn}</div>`;
       } else {

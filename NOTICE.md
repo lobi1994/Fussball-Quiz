@@ -12,6 +12,7 @@ Der Programmcode steht unter der MIT-Lizenz (`LICENSE`).
 | [Fjelstul World Cup Database](https://github.com/jfjelstul/worldcup), © 2023 Joshua C. Fjelstul, Ph.D. | WM: Einsätze der Spieler, gelbe Karten der Nationen | CC BY-SA 4.0 |
 | [openfootball/football.json](https://github.com/openfootball/football.json) | Vereinsstatistiken der fünf Ligen ab 2010/11 bzw. erster verfügbarer Saison | gemeinfrei (CC0) |
 | [openfootball/champions-league](https://github.com/openfootball/champions-league) | Champions, Europa und Conference League (Vereine) | gemeinfrei (CC0) |
+| [qrcode-generator](https://github.com/kazuhikoarase/qrcode-generator) 1.4.4, © Kazuhiko Arase (`app/vendor/qrcode.js`, unverändert) | QR-Codes zum Teilen | MIT. „QR Code“ ist eine eingetragene Marke von DENSO WAVE |
 | [martj42/international_results](https://github.com/martj42/international_results) | Nationalteams: Siege, Tore, Spiele, Elfmeterschießen; WM-/EM-Auswertungen | CC0 |
 
 Änderungen gegenüber den Quellen: siehe `tools/build_lists.py` (reproduzierbar mit `tools/download_*.py`).

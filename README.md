@@ -35,6 +35,14 @@ node tests/game.test.js                        # Spiellogik und Daten testen
 - **Nicht möglich (keine freie, tiefe Quelle):** Premier-League-Tore (nur ~45), Champions-/Europa-League-Torschützen (nur 50/20–40), Karten und Vorlagen pro Spieler in den Ligen, WM-Karten pro Spieler (nur 2–6 verschiedene Werte). OpenLigaDB liefert Bundesliga-Torschützen seit 2010, aber meist nur als „Reus“ oder „A. Kramaric“, daher nicht verwendet (`build_openliga_lists` bleibt ausgeschaltet).
 - Echte ewige Vereinstabellen (vor 2010) sind noch offen.
 
+## Bestenliste und Teilen
+- **Bestenliste (Punkte-Modus):** Top 10 je Rundenzahl (5/10/15/20), weniger Punkte ist besser. Sie liegt nur im Browser des jeweiligen Geräts
+  (`localStorage`, Schlüssel `rq-board`), es gibt keine Konten. Der Name ist der, den man beim Spielstart eingibt. Gezählt werden Ein-Handy-Spiele
+  (jeder Spieler mit seinem Namen) und das eigene Ergebnis im Online-Modus. In einem Safari-Tab löscht iOS Website-Daten nach etwa 7 Tagen ohne
+  Besuch; als App auf dem Home-Bildschirm bleibt sie erhalten.
+- **App teilen:** Startseite → „App teilen" zeigt einen QR-Code und „Link teilen" (Teilen-Dialog des Geräts, sonst Link kopieren).
+  In der Online-Lobby gibt es denselben QR-Code für den Einladungslink. Die QR-Bibliothek liegt unverändert in `app/vendor/qrcode.js` (MIT, siehe `NOTICE.md`).
+
 ## Version
 Die Version steht unten auf der Startseite („Version 0.2.0 · Build abc1234“). Die Versionsnummer steht in `app/app.js` (`VERSION`),
 die Build-Kennung (Commit) setzt der Workflow beim Veröffentlichen ein; lokal steht dort „lokal“. Bei Fehlern bitte beides nennen.

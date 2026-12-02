@@ -132,11 +132,34 @@
     });
   }
 
+  /* ---------- Bestenliste (Punkte-Modus, nur auf dem eigenen Gerät) ----------
+   * Eintrag: { name, points, rounds, date, diffs[], comps (Anzahl), online }. Weniger Punkte ist besser. */
+  const BOARD_MAX = 50;      // je Rundenzahl höchstens so viele Einträge
+
+  const byScore = (a, b) => a.points - b.points || a.date - b.date;
+
+  /** Fügt einen Eintrag hinzu, behält je Rundenzahl die besten BOARD_MAX. Rückgabe { list, place } (Platz unter gleicher Rundenzahl, 0 = herausgefallen). */
+  function addScore(list, entry) {
+    const e = { name: String(entry.name).trim().slice(0, 20), points: Math.round(entry.points), rounds: entry.rounds, date: entry.date,
+                diffs: entry.diffs || [], comps: entry.comps || 0, online: !!entry.online };
+    const next = (list || []).concat([e]);
+    const same = next.filter(x => x.rounds === e.rounds).sort(byScore).slice(0, BOARD_MAX);
+    const others = next.filter(x => x.rounds !== e.rounds);
+    const place = same.indexOf(e) + 1;
+    return { list: others.concat(same), place };
+  }
+  const topScores = (list, rounds, n) => (list || []).filter(x => x.rounds === rounds).sort(byScore).slice(0, n || 10);
+  /** Bestwert (kleinste Punktzahl) eines Namens bei einer Rundenzahl oder null. */
+  function bestFor(list, name, rounds) {
+    const mine = (list || []).filter(x => x.rounds === rounds && x.name.toLowerCase() === String(name).trim().toLowerCase());
+    return mine.length ? Math.min(...mine.map(x => x.points)) : null;
+  }
+
   /** Listen nach Schwierigkeit und Wettbewerb filtern. */
   function filterLists(index, difficulties, competitions) {
     return index.filter(l => difficulties.includes(l.difficulty) && competitions.includes(l.competition));
   }
 
   return { LIVES, unlistedRank, norm, search, rankOf, effectiveRank, drawRank, distance, resolveRound,
-           addPoints, winnersByPoints, applyLosses, alive, solution, solutionGroups, filterLists };
+           addPoints, winnersByPoints, applyLosses, alive, solution, solutionGroups, filterLists, addScore, topScores, bestFor, BOARD_MAX };
 });

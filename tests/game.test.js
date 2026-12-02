@@ -363,4 +363,53 @@ t("Firebase-Regeln: gültiges JSON, keine Schreibrechte außerhalb von rooms", (
   assert.ok(/auth\.uid === \$uid/.test(room.round.answers.$uid[".write"]), "Antwort nur für sich selbst");
 });
 
+t("Bestenliste: sortiert nach Punkten, je Rundenzahl getrennt, Platz und Bestwert", () => {
+  let list = [];
+  const add = (name, points, rounds, date) => { const r = G.addScore(list, { name, points, rounds, date }); list = r.list; return r.place; };
+  assert.strictEqual(add("Anna", 120, 10, 1), 1);
+  assert.strictEqual(add("Ben", 90, 10, 2), 1);
+  assert.strictEqual(add("Chris", 150, 10, 3), 3);
+  assert.strictEqual(add("Anna", 90, 10, 4), 2);                 // gleicher Wert: der frühere bleibt vorn
+  assert.strictEqual(add("Dana", 40, 5, 5), 1);                  // andere Rundenzahl, eigene Liste
+  assert.deepStrictEqual(G.topScores(list, 10).map(e => e.name), ["Ben", "Anna", "Anna", "Chris"]);
+  assert.deepStrictEqual(G.topScores(list, 5).map(e => e.name), ["Dana"]);
+  assert.strictEqual(G.bestFor(list, "anna", 10), 90);            // Name ohne Beachtung der Großschreibung
+  assert.strictEqual(G.bestFor(list, "Anna", 5), null);
+  assert.strictEqual(G.topScores(list, 10, 2).length, 2);
+});
+
+t("Bestenliste: Länge begrenzt, Namen gekürzt, schlechte Ergebnisse fliegen raus", () => {
+  let list = [];
+  for (let i = 0; i < G.BOARD_MAX + 5; i++) list = G.addScore(list, { name: "S" + i, points: 100 + i, rounds: 10, date: i }).list;
+  assert.strictEqual(G.topScores(list, 10, 999).length, G.BOARD_MAX);
+  const r = G.addScore(list, { name: "x".repeat(40), points: 9999, rounds: 10, date: 99999 });
+  assert.strictEqual(r.place, 0, "zu schlecht: kein Platz");
+  assert.strictEqual(G.addScore([], { name: "x".repeat(40), points: 1, rounds: 5, date: 1 }).list[0].name.length, 20);
+});
+
+t("Bestenliste und Teilen: Oberfläche und QR-Bibliothek vorhanden", () => {
+  const src = fs.readFileSync(path.join(__dirname, "..", "app", "app.js"), "utf8");
+  assert.ok(/function boardScreen/.test(src) && /id="open-board"/.test(src) && /id="open-share"/.test(src));
+  assert.ok(/function shareScreen/.test(src) && /navigator\.share/.test(src) && /vendor\/qrcode\.js/.test(src));
+  assert.ok(!/rq-best-/.test(src), "alte Rekord-Ablage entfernt");
+  const lib = fs.readFileSync(path.join(__dirname, "..", "app", "vendor", "qrcode.js"), "utf8");
+  assert.ok(/Kazuhiko Arase/.test(lib) && /MIT license/.test(lib));
+  assert.ok(!/XMLHttpRequest|fetch\(|eval\(/.test(lib), "QR-Bibliothek darf nichts nachladen");
+  assert.ok(/QR/.test(fs.readFileSync(path.join(__dirname, "..", "NOTICE.md"), "utf8")), "Lizenzhinweis im NOTICE");
+  const online = fs.readFileSync(path.join(__dirname, "..", "app", "online.js"), "utf8");
+  assert.ok(/id="qrbtn"/.test(online) && /A\.record\(/.test(online));
+});
+
+t("QR-Code: die Bibliothek erzeugt für den App-Link eine gültige Matrix", () => {
+  const qr = require("../app/vendor/qrcode.js");
+  const q = (typeof qr === "function" ? qr : qr.qrcode || global.qrcode)(0, "M");
+  q.addData("https://lobi1994.github.io/Fussball-Quiz/");
+  q.make();
+  const n = q.getModuleCount();
+  assert.ok(n >= 25 && n <= 41, "Größe " + n);
+  let dark = 0; for (let r = 0; r < n; r++) for (let c = 0; c < n; c++) if (q.isDark(r, c)) dark++;
+  assert.ok(dark > n * n * 0.3 && dark < n * n * 0.7, "Anteil dunkler Module " + dark);
+  assert.ok(/<svg/.test(q.createSvgTag({ cellSize: 4, margin: 0, scalable: true })));
+});
+
 console.log(`\n${n} Tests bestanden`);

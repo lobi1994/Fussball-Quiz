@@ -1,6 +1,6 @@
 /* Oberfläche: Ein Handy wird reihum weitergegeben, Eingaben bleiben verdeckt. */
 (() => {
-  const VERSION = "0.4.0";
+  const VERSION = "0.5.0";
   const BUILD = "__BUILD__";   // wird beim Veröffentlichen durch die Commit-Kennung ersetzt (siehe .github/workflows/pages.yml)
   const buildLabel = BUILD.startsWith("__") ? "lokal" : BUILD;
   const G = window.Game;
@@ -65,10 +65,18 @@
       st.removeProperty("--vvh"); st.removeProperty("--vvtop");
     };
   }
-  const best = {
-    get: n => +localStorage.getItem("rq-best-" + n) || null,
-    set: (n, v) => localStorage.setItem("rq-best-" + n, String(v)),
+  /** Bestenliste (Punkte-Modus): liegt nur in diesem Browser (localStorage), je Gerät getrennt. */
+  const board = {
+    load() { try { const v = JSON.parse(localStorage.getItem("rq-board")); return Array.isArray(v) ? v : []; } catch (e) { return []; } },
+    save(l) { try { localStorage.setItem("rq-board", JSON.stringify(l)); } catch (e) { /* Speicher voll oder gesperrt */ } },
   };
+  /** Trägt ein Ergebnis ein. Rückgabe: Platz, bisheriger Bestwert dieses Namens und ob es ein neuer Rekord ist. */
+  function record({ name, points, rounds, online, diffs, comps }) {
+    const list = board.load(), prev = G.bestFor(list, name, rounds);
+    const res = G.addScore(list, { name, points, rounds, online, date: Date.now(), diffs: diffs || [...S.cfg.diffs].sort(), comps: comps != null ? comps : S.cfg.comps.length });
+    board.save(res.list);
+    return { place: res.place, prev, isRecord: prev === null || points < prev };
+  }
 
   /** Fragen, die der Betreiber nicht deaktiviert hat. */
   const active = () => S.index.filter(l => !S.disabled.has(l.id));
@@ -151,6 +159,11 @@
         <a class="linkbtn" href="?vorschau=lobby">Layout-Vorschau ansehen</a>
       </details>
 
+      <div class="row two pair">
+        <button class="btn ghost" id="open-board">Bestenliste</button>
+        <button class="btn ghost" id="open-share">App teilen</button>
+      </div>
+
       <div class="actionbar">
         <p class="warn" id="warn" role="alert">${startHint(nm, dup, eligible.length)}</p>
         <button class="btn" id="start" ${nm.length < 1 || dup || !eligible.length ? "disabled" : ""}>Spiel starten</button>
@@ -164,6 +177,8 @@
     onl.addEventListener("toggle", () => { S.onlineOpen = onl.open; });
     root.querySelectorAll("[data-limit]").forEach(b => b.onclick = () => { c.limit = +b.dataset.limit; setup(`[data-limit="${b.dataset.limit}"]`); });
     bindOnline();
+    root.querySelector("#open-board").onclick = () => boardScreen();
+    root.querySelector("#open-share").onclick = shareScreen;
 
     root.querySelectorAll("input[data-i]").forEach(inp => inp.addEventListener("input", () => {
       const wasSolo = namedPlayers().length === 1;
@@ -201,7 +216,7 @@
       (<a href="https://creativecommons.org/licenses/by-sa/4.0/legalcode" target="_blank" rel="noopener">Lizenztext</a>);
       die Auswertungen hier sind entsprechend ebenfalls unter CC BY-SA 4.0 nutzbar. Änderungen: Werte wurden
       gekürzt, zusammengeführt und neu gerankt.</p>
-      <ul class="small-text muted">${items}</ul></details>`;
+      <ul class="small-text muted">${items}<li>QR-Codes: qrcode-generator von Kazuhiko Arase · Lizenz: MIT</li></ul></details>`;
   }
 
   const savedName = () => localStorage.getItem("rq-name") || "";
@@ -247,12 +262,68 @@
   }
   const R_validName = n => typeof n === "string" && n.length >= 1 && n.length <= 20;
 
+  /* ---------- Bestenliste ---------- */
+  function boardScreen(rounds) {
+    S.boardRounds = ROUNDS.includes(rounds) ? rounds : (S.boardRounds || 10);
+    const r = S.boardRounds, list = G.topScores(board.load(), r, 10);
+    const fmt = ts => new Date(ts).toLocaleDateString("de-DE", { day: "2-digit", month: "2-digit", year: "numeric" });
+    const diffText = e => e.diffs && e.diffs.length && e.diffs.length < DIFFS.length ? "Stufe " + e.diffs.join(", ") : "alle Stufen";
+    html(`<header class="hero"><h1 class="wordmark" data-focus>Bestenliste</h1>
+        <p class="tagline">Punkte-Modus · weniger ist besser · nur auf diesem Gerät</p></header>
+      <div class="seg" role="group" aria-label="Rundenzahl">${ROUNDS.map(n => `<button data-br="${n}" aria-pressed="${n === r}">${n} Runden</button>`).join("")}</div>
+      ${list.length ? `<ol class="results board" aria-label="Beste Ergebnisse bei ${r} Runden">${list.map((e, i) => `
+        <li class="result${i === 0 ? " best" : ""}" style="--i:${i}"><span class="place">${i + 1}</span>
+          <div class="who2"><div class="nm">${esc(e.name)}</div><div class="meta">${fmt(e.date)} · ${diffText(e)} · ${e.online ? "Online" : "Ein Handy"}</div></div>
+          <div class="dist"><span class="num">${e.points}</span><span class="cap">Punkte</span></div></li>`).join("")}</ol>`
+        : `<p class="notice" style="margin-top:14px">Noch keine Ergebnisse bei ${r} Runden. Spiele im Punkte-Modus, dann erscheinen sie hier.</p>`}
+      <p class="muted small-text">Die Liste gehört zu diesem Gerät und diesem Browser. Der Name ist der, den du beim Spielstart eingibst.</p>
+      <div class="actionbar"><button class="btn" id="board-back">Zurück</button>
+        ${board.load().length ? '<button class="btn ghost" id="board-clear">Bestenliste löschen</button>' : ""}</div>`);
+    root.querySelectorAll("[data-br]").forEach(b => b.onclick = () => boardScreen(+b.dataset.br));
+    root.querySelector("#board-back").onclick = () => setup();
+    const cl = root.querySelector("#board-clear");
+    if (cl) cl.onclick = () => { if (confirm("Alle gespeicherten Ergebnisse auf diesem Gerät löschen?")) { board.save([]); boardScreen(r); } };
+  }
+
+  /* ---------- App teilen, QR-Code ---------- */
+  const appUrl = () => location.origin + location.pathname;
+  let qrP = null;
+  const loadQr = () => qrP || (qrP = new Promise((ok, err) => {
+    const sc = document.createElement("script"); sc.src = "vendor/qrcode.js"; sc.onload = ok;
+    sc.onerror = () => { qrP = null; err(new Error("qrcode")); }; document.head.appendChild(sc);
+  }));
+  /** Zeichnet einen QR-Code (SVG) in ein Element. */
+  async function qrInto(el, text) {
+    await loadQr();
+    const q = window.qrcode(0, "M"); q.addData(text); q.make();
+    el.innerHTML = q.createSvgTag({ cellSize: 4, margin: 0, scalable: true });
+    el.setAttribute("role", "img"); el.setAttribute("aria-label", "QR-Code zum Scannen für " + text);
+  }
+  async function shareLink(url, text) {
+    if (navigator.share) { try { await navigator.share({ title: "Fußball-Quiz", text, url }); return "shared"; } catch (e) { if (e && e.name === "AbortError") return "aborted"; } }
+    try { await navigator.clipboard.writeText(url); return "copied"; } catch (e) { return "failed"; }
+  }
+  function shareScreen() {
+    const url = appUrl();
+    html(`<header class="hero"><h1 class="wordmark" data-focus>App teilen</h1><p class="tagline">Scannen oder Link schicken</p></header>
+      <section class="panel center"><div class="qrbox" id="qr"><span class="muted small-text">QR-Code wird erstellt …</span></div>
+        <p class="muted small-text" style="overflow-wrap:anywhere">${esc(url)}</p>
+        <button class="btn" id="do-share">Link teilen</button><button class="btn ghost" id="do-copy">Link kopieren</button>
+        <p class="muted small-text" id="share-msg" role="status"></p></section>
+      <div class="actionbar"><button class="btn ghost" id="share-back">Zurück</button></div>`);
+    const msg = t => { const e = root.querySelector("#share-msg"); if (e) e.textContent = t; };
+    qrInto(root.querySelector("#qr"), url).catch(() => { root.querySelector("#qr").textContent = "QR-Code konnte nicht erstellt werden."; });
+    root.querySelector("#do-share").onclick = async () => { const r = await shareLink(url, "Fußball-Quiz: Wer liegt am nächsten am gesuchten Platz?"); msg(r === "copied" ? "Link kopiert." : r === "failed" ? "Teilen nicht möglich: " + url : ""); };
+    root.querySelector("#do-copy").onclick = async () => { try { await navigator.clipboard.writeText(url); msg("Link kopiert."); } catch (e) { msg(url); } };
+    root.querySelector("#share-back").onclick = () => setup();
+  }
+
   /** Kurzer Datenschutzhinweis (Stand 02.12.2026). */
   function privacyBlock() {
     return `<details class="sources"><summary class="muted">Datenschutz</summary>
       <div class="small-text muted">
         <p><strong>Ein-Handy-Modus:</strong> Die App läuft in deinem Browser. Eingaben und Spielstand verlassen dein Gerät nicht.
-        Auf dem Gerät gespeichert werden nur dein Rekord im Einzelspiel und, falls du sie nutzt, ausgeschaltete Fragen.
+        Auf dem Gerät gespeichert werden nur deine Bestenliste (Name, Punkte, Datum, Rundenzahl) und, falls du sie nutzt, ausgeschaltete Fragen. Beides lässt sich in den Browser-Einstellungen löschen, die Bestenliste auch in der App.
         Es gibt keine Konten, keine Werbung und kein Tracking.</p>
         <p><strong>Hosting:</strong> Die Seite liegt bei GitHub Pages. Beim Aufruf verarbeitet GitHub technisch notwendig deine
         IP-Adresse (siehe Datenschutzerklärung von GitHub).</p>
@@ -440,6 +511,7 @@
     const nx = root.querySelector("#next"); if (nx) nx.onclick = newRound;
     const again = root.querySelector("#again"); if (again) again.onclick = startGame;
     const menu = root.querySelector("#menu"); if (menu) menu.onclick = () => setup();
+    const ob = root.querySelector("#open-board"); if (ob) ob.onclick = () => boardScreen(S.rounds);
     bindQuit();
   }
 
@@ -456,11 +528,12 @@
     } else {
       ids = Object.keys(S.totals).sort((a, b) => S.totals[a] - S.totals[b]);
       val = id => -S.totals[id]; label = id => `<span class="num">${S.totals[id]}</span><span class="cap">Punkte</span>`;
+      const rec = {};
+      for (const id of Object.keys(S.totals)) rec[id] = record({ name: nameOf(id), points: S.totals[id], rounds: S.rounds, online: false });
       if (solo) {
-        const pts = S.totals[ids[0]], old = best.get(S.rounds), isBest = old === null || pts < old;
-        if (isBest) best.set(S.rounds, pts);
-        title = `${pts} Punkte`;
-        sub = `${isBest ? "Neuer Rekord!" : `Rekord (${S.rounds} Runden): ${old}`} · weniger ist besser`;
+        const r = rec[ids[0]];
+        title = `${S.totals[ids[0]]} Punkte`;
+        sub = r.isRecord ? "Neuer Rekord!" : `Dein Rekord (${S.rounds} Runden): ${r.prev} · Platz ${r.place} der Bestenliste`;
       } else {
         const win = G.winnersByPoints(S.totals);
         title = win.map(nameOf).join(" & ");
@@ -480,6 +553,7 @@
           <div class="who2"><div class="nm">${esc(nameOf(x.id))}</div></div><div class="dist">${label(x.id)}</div></li>`).join("")}</ol>`}
       <h2 class="label sectionlabel">Letzte Runde</h2>`;
     const bar = `<div class="actionbar">
+        ${S.mode === "punkte" ? '<button class="textbtn" id="open-board">Bestenliste ansehen</button>' : ""}
         <button class="btn" id="again">Nochmal (gleiche Einstellungen)</button>
         <button class="btn ghost" id="menu">Einstellungen</button>
       </div>`;
@@ -487,7 +561,7 @@
   }
 
   /* ---------- Start ---------- */
-  window.App = { root, html, esc, hearts, TROPHY, logoSvg, UNIT, S, G, active, loadList, fit: () => { vvCleanup = fitToKeyboard(); }, setup: () => setup(), say, savedName, DIFFS, COMPS };
+  window.App = { qrInto, shareLink, record, root, html, esc, hearts, TROPHY, logoSvg, UNIT, S, G, active, loadList, fit: () => { vvCleanup = fitToKeyboard(); }, setup: () => setup(), say, savedName, DIFFS, COMPS };
 
   async function init() {
     const vp = new URLSearchParams(location.search).get("vorschau");
