@@ -1,6 +1,6 @@
 /* Oberfläche: Ein Handy wird reihum weitergegeben, Eingaben bleiben verdeckt. */
 (() => {
-  const VERSION = "0.2.2";
+  const VERSION = "0.3.0";
   const BUILD = "__BUILD__";   // wird beim Veröffentlichen durch die Commit-Kennung ersetzt (siehe .github/workflows/pages.yml)
   const buildLabel = BUILD.startsWith("__") ? "lokal" : BUILD;
   const G = window.Game;
@@ -16,9 +16,16 @@
 
   const S = {
     index: [], names: null, cache: {}, disabled: new Set(),
+    adjustOpen: false,
     cfg: { players: ["", ""], diffs: [1, 2, 3], comps: COMPS.map(c => c[0]), mode: "leben", rounds: 10 },
     players: [], mode: "leben", rounds: 10, lives: {}, totals: {}, roundNo: 0, used: new Set(), round: null,
   };
+
+  /** Logo: Podest mit Ball (flach, einfarbig in der Akzentfarbe). */
+  const logoSvg = size => `<svg class="logo" width="${size}" height="${size}" viewBox="0 0 64 64" aria-hidden="true" focusable="false">
+    <rect x="8" y="34" width="14" height="22" rx="3"/><rect x="25" y="22" width="14" height="34" rx="3"/><rect x="42" y="40" width="14" height="16" rx="3"/>
+    <circle cx="32" cy="11" r="7" fill="none" stroke="currentColor" stroke-width="3"/><polygon points="32,7.8 35,10 33.9,13.5 30.1,13.5 29,10"/>
+    <g class="logo-num"><text x="15" y="49" text-anchor="middle">2</text><text x="32" y="37" text-anchor="middle">1</text><text x="49" y="52" text-anchor="middle">3</text></g></svg>`;
 
   const esc = s => String(s).replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
   const hearts = n => `<span role="img" aria-label="${n} von ${G.LIVES} Leben"><span aria-hidden="true">${"❤".repeat(n)}<span class="muted">${"♡".repeat(Math.max(0, G.LIVES - n))}</span></span></span>`;
@@ -79,65 +86,77 @@
     if (solo) c.mode = "punkte";   // Leben-Modus braucht Gegner
     const eligible = G.filterLists(active(), c.diffs, c.comps);
     const nm = namedPlayers(), dup = hasDup(nm);
+    const adjSummary = `${eligible.length} Ranglisten · ${c.comps.length === COMPS.length ? "alle Wettbewerbe" : `${c.comps.length} von ${COMPS.length} Wettbewerben`} · ${c.diffs.length === DIFFS.length ? "alle Stufen" : c.diffs.length ? "Stufe " + [...c.diffs].sort().join(", ") : "keine Stufe"}`;
     html(`
-      <h1>Fußball-Quiz</h1>
-      <p class="muted">Gesucht ist ein Platz in einer Rangliste. Du nennst einen Spieler, Verein oder eine Nation. Je näher am gesuchten Platz, desto besser.</p>
-      <h2>Spielart</h2>
-      <div class="chips">
-        <button class="chip" aria-pressed="true">Ein Handy</button>
-        <button class="chip" aria-pressed="false" disabled title="Kommt bald">Online <span class="soon">bald</span></button>
-      </div>
-      <h2>Spieler</h2>
-      <div id="players">${c.players.map((p, i) => `
-        <div class="row" style="margin-bottom:8px">
-          <input type="text" data-i="${i}" value="${esc(p)}" placeholder="Spieler ${i + 1}" aria-label="Spieler ${i + 1}" maxlength="20"
-                 autocomplete="off" autocorrect="off" spellcheck="false" enterkeyhint="done" data-lpignore="true" data-form-type="other">
-          ${c.players.length > 1 ? `<button class="small" data-del="${i}" aria-label="Spieler ${i + 1} entfernen">✕</button>` : ""}
-        </div>`).join("")}
-      </div>
-      ${c.players.length < 8 ? `<button class="btn ghost" id="add" style="margin-top:0">+ Spieler</button>` : ""}
-      <p class="muted" id="solo-hint">${solo ? "Ein Spieler = Einzelspiel (Punkte-Modus)." : ""}</p>
-      <h2>Modus</h2>
-      <div class="chips">
-        <button class="chip" data-mode="leben" aria-pressed="${c.mode === "leben"}" ${solo ? "disabled" : ""}>Leben</button>
-        <button class="chip" data-mode="punkte" aria-pressed="${c.mode === "punkte"}">Punkte</button>
-      </div>
-      <p class="muted">${c.mode === "leben"
-        ? `${G.LIVES} Leben. Wer am weitesten vom gesuchten Platz weg ist, verliert ein Leben. Wer zuletzt übrig ist, gewinnt.`
-        : "Der Abstand zum gesuchten Platz sind deine Punkte (Platz 15 bei gesuchtem Platz 9 = 6 Punkte). Wer nach allen Runden die wenigsten hat, gewinnt."}</p>
-      ${c.mode === "punkte" ? `<h2>Runden</h2><div class="chips">${ROUNDS.map(n => `<button class="chip" data-rounds="${n}" aria-pressed="${c.rounds === n}">${n}</button>`).join("")}</div>` : ""}
-      <h2>Zeitlimit pro Runde <span class="soon">nur online</span></h2>
-      <div class="chips">
-        <button class="chip" aria-pressed="true" disabled>Ohne</button>
-        <button class="chip" aria-pressed="false" disabled>15&nbsp;s</button>
-        <button class="chip" aria-pressed="false" disabled>30&nbsp;s</button>
-        <button class="chip" aria-pressed="false" disabled>60&nbsp;s</button>
-      </div>
-      <p class="muted small-text">Auch ohne Limit: Haben alle bis auf einen geantwortet, hat der Letzte 30 Sekunden.
-        Wer nicht rechtzeitig antwortet, zählt als „nicht in der Liste“.</p>
-      <h2>Schwierigkeit</h2>
-      <div class="chips">${DIFFS.map(([d, l]) => `<button class="chip" data-diff="${d}" aria-pressed="${c.diffs.includes(d)}">${l}</button>`).join("")}</div>
-      <div class="sectionhead"><h2>Wettbewerbe</h2>
-        <div class="row"><button class="small" data-all="1">Alle</button><button class="small" data-all="0">Keine</button></div></div>
-      <div class="chips">${COMPS.map(([k, l]) => `<button class="chip" data-comp="${k}" aria-pressed="${c.comps.includes(k)}">${l}</button>`).join("")}</div>
-      <p class="muted" style="margin-top:14px">${eligible.length} Ranglisten passen</p>
-      <div class="actionbar">
-        <p class="warn" id="warn" role="alert">${startHint(nm, dup, eligible.length)}</p>
-        <button class="btn" id="start" ${nm.length < 1 || dup || !eligible.length ? "disabled" : ""}>Spiel starten</button>
-      </div>
-      <div class="card online-card">
-        <div class="row" style="justify-content:space-between"><strong>Online spielen</strong><span class="soon">bald</span></div>
-        <p class="muted small-text">Jeder spielt auf seinem eigenen Handy. Raum erstellen und den Code an Freunde schicken.</p>
+      <header class="hero">
+        ${logoSvg(60)}
+        <h1 class="wordmark">Fußball-Quiz</h1>
+        <p class="tagline">Wer liegt am nächsten am gesuchten Platz?</p>
+      </header>
+
+      <section class="panel" aria-labelledby="h-players">
+        <h2 class="label" id="h-players">Spieler</h2>
+        <div id="players">${c.players.map((p, i) => `
+          <div class="row" style="margin-bottom:8px">
+            <input type="text" data-i="${i}" value="${esc(p)}" placeholder="Spieler ${i + 1}" aria-label="Spieler ${i + 1}" maxlength="20"
+                   autocomplete="off" autocorrect="off" spellcheck="false" enterkeyhint="done" data-lpignore="true" data-form-type="other">
+            ${c.players.length > 1 ? `<button class="small" data-del="${i}" aria-label="Spieler ${i + 1} entfernen">✕</button>` : ""}
+          </div>`).join("")}
+        </div>
+        ${c.players.length < 8 ? `<button class="textbtn" id="add">+ Spieler hinzufügen</button>` : ""}
+        <p class="muted small-text" id="solo-hint">${solo ? "Ein Spieler = Einzelspiel (Punkte-Modus)." : ""}</p>
+      </section>
+
+      <section class="panel" aria-labelledby="h-mode">
+        <h2 class="label" id="h-mode">Modus</h2>
+        <div class="seg" role="group" aria-label="Modus">
+          <button data-mode="leben" aria-pressed="${c.mode === "leben"}" ${solo ? "disabled" : ""}>Leben</button>
+          <button data-mode="punkte" aria-pressed="${c.mode === "punkte"}">Punkte</button>
+        </div>
+        <p class="muted small-text">${c.mode === "leben"
+          ? `${G.LIVES} Leben. Wer am weitesten vom gesuchten Platz weg ist, verliert eins. Wer zuletzt übrig ist, gewinnt.`
+          : "Der Abstand zum gesuchten Platz sind deine Punkte (Platz 15 bei gesuchtem Platz 9 = 6 Punkte). Wer nach allen Runden die wenigsten hat, gewinnt."}</p>
+        ${c.mode === "punkte" ? `<h3 class="label sub">Runden</h3><div class="seg" role="group" aria-label="Runden">${ROUNDS.map(n => `<button data-rounds="${n}" aria-pressed="${c.rounds === n}">${n}</button>`).join("")}</div>` : ""}
+      </section>
+
+      <details class="panel adjust" ${S.adjustOpen ? "open" : ""}>
+        <summary><span class="sumtext"><strong>Spiel anpassen</strong><span class="muted small-text">${adjSummary}</span></span></summary>
+        <h3 class="label sub">Schwierigkeit</h3>
+        <div class="chips">${DIFFS.map(([d, l]) => `<button class="chip" data-diff="${d}" aria-pressed="${c.diffs.includes(d)}">${l}</button>`).join("")}</div>
+        <div class="sectionhead"><h3 class="label sub">Wettbewerbe</h3>
+          <div class="row"><button class="small" data-all="1">Alle</button><button class="small" data-all="0">Keine</button></div></div>
+        <div class="chips">${COMPS.map(([k, l]) => `<button class="chip" data-comp="${k}" aria-pressed="${c.comps.includes(k)}">${l}</button>`).join("")}</div>
+        <h3 class="label sub">Zeitlimit pro Runde <span class="soon">nur online</span></h3>
+        <div class="chips">
+          <button class="chip" aria-pressed="true" disabled>Ohne</button>
+          <button class="chip" aria-pressed="false" disabled>15&nbsp;s</button>
+          <button class="chip" aria-pressed="false" disabled>30&nbsp;s</button>
+          <button class="chip" aria-pressed="false" disabled>60&nbsp;s</button>
+        </div>
+        <p class="muted small-text">Auch ohne Limit: Haben alle bis auf einen geantwortet, hat der Letzte 30 Sekunden.
+          Wer nicht rechtzeitig antwortet, zählt als „nicht in der Liste“.</p>
+      </details>
+
+      <details class="panel online">
+        <summary><span class="sumtext"><strong>Online mit Freunden</strong><span class="muted small-text">Jeder auf dem eigenen Handy</span></span><span class="soon">bald</span></summary>
+        <p class="muted small-text">Raum erstellen und den Code an Freunde schicken.</p>
         <button class="btn" disabled>Raum erstellen</button>
         <div class="row two">
           <input type="text" placeholder="Raumcode" aria-label="Raumcode" maxlength="4" disabled autocomplete="off" autocorrect="off" spellcheck="false">
           <button class="btn ghost" disabled>Beitreten</button>
         </div>
         <a class="linkbtn" href="?vorschau=lobby">Layout-Vorschau ansehen</a>
+      </details>
+
+      <div class="actionbar">
+        <p class="warn" id="warn" role="alert">${startHint(nm, dup, eligible.length)}</p>
+        <button class="btn" id="start" ${nm.length < 1 || dup || !eligible.length ? "disabled" : ""}>Spiel starten</button>
       </div>
       ${sourcesBlock()}
       ${privacyBlock()}
       <p class="muted small-text center versionline">Version ${VERSION} · Build ${esc(buildLabel)}</p>`, keep);
+    const adj = root.querySelector("details.adjust");
+    adj.addEventListener("toggle", () => { S.adjustOpen = adj.open; });
 
     root.querySelectorAll("input[data-i]").forEach(inp => inp.addEventListener("input", () => {
       const wasSolo = namedPlayers().length === 1;
