@@ -1,6 +1,6 @@
 /* Oberfläche: Ein Handy wird reihum weitergegeben, Eingaben bleiben verdeckt. */
 (() => {
-  const VERSION = "0.7.0";
+  const VERSION = "0.8.0";
   const BUILD = "__BUILD__";   // wird beim Veröffentlichen durch die Commit-Kennung ersetzt (siehe .github/workflows/pages.yml)
   const buildLabel = BUILD.startsWith("__") ? "lokal" : BUILD;
   const G = window.Game;
@@ -309,9 +309,20 @@
     try { await navigator.clipboard.writeText(text ? text + " " + url : url); return "copied"; } catch (e) { return "failed"; }
   }
   /** Ergebnis-Knopf am Spielende: teilt den Text samt App-Link und meldet das Ergebnis in #share-res-msg. */
-  function shareResult(text) {
-    const m = document.getElementById("share-res-msg");
-    shareLink(appUrl(), text).then(r => { if (m) m.textContent = r === "copied" ? "Text und Link kopiert." : r === "failed" ? "Teilen nicht möglich." : ""; });
+  async function shareResult(text, card) {
+    const m = document.getElementById("share-res-msg"), say = t => { if (m) m.textContent = t; };
+    try {   // erst mit Bild, wo das Gerät Dateien teilen kann
+      const blob = card && window.Card ? await window.Card.render(card) : null;
+      if (blob && navigator.canShare) {
+        const file = new File([blob], "fussball-quiz.png", { type: "image/png" });
+        if (navigator.canShare({ files: [file] })) {
+          try { await navigator.share({ files: [file], text: text + " " + appUrl() }); return; }
+          catch (e) { if (e && e.name === "AbortError") return; }
+        }
+      }
+    } catch (e) { /* ohne Bild weiter */ }
+    const r = await shareLink(appUrl(), text);
+    say(r === "copied" ? "Text und Link kopiert." : r === "failed" ? "Teilen nicht möglich." : "");
   }
   function shareScreen() {
     const url = appUrl();
@@ -519,7 +530,7 @@
       <p class="muted small-text">${esc(r.meta.period)} · Quelle: ${esc(r.list.source)}${r.list.license ? " · " + esc(r.list.license) : ""}</p>
       ${fin ? fin.bar : `<div class="actionbar"><button class="btn" id="next">Nächste Runde</button></div>`}`);
     const nx = root.querySelector("#next"); if (nx) nx.onclick = newRound;
-    const sr = root.querySelector("#share-res"); if (sr && fin) sr.onclick = () => shareResult(fin.text);
+    const sr = root.querySelector("#share-res"); if (sr && fin) sr.onclick = () => shareResult(fin.text, fin.card);
     const again = root.querySelector("#again"); if (again) again.onclick = startGame;
     const menu = root.querySelector("#menu"); if (menu) menu.onclick = () => setup();
     const ob = root.querySelector("#open-board"); if (ob) ob.onclick = () => boardScreen(S.rounds);
@@ -529,7 +540,7 @@
   /** Spielende: Pokal, Sieger und Platzierung. */
   function finale() {
     const solo = S.players.length === 1;
-    let title, sub = "", ids, val, label;
+    let title, sub = "", ids, val, label, rec0 = null;
     if (S.mode === "leben") {
       const out = G.alive(S.lives);
       ids = Object.keys(S.lives).sort((a, b) => S.lives[b] - S.lives[a]);
@@ -542,7 +553,7 @@
       const rec = {};
       for (const id of Object.keys(S.totals)) rec[id] = record({ name: nameOf(id), points: S.totals[id], rounds: S.rounds, online: false });
       if (solo) {
-        const r = rec[ids[0]];
+        const r = rec0 = rec[ids[0]];
         title = `${S.totals[ids[0]]} Punkte`;
         sub = r.isRecord ? "Neuer Rekord!" : `Dein Rekord (${S.rounds} Runden): ${r.prev} · Platz ${r.place} der Bestenliste`;
       } else {
@@ -573,7 +584,11 @@
     const text = G.resultText(S.mode === "leben"
       ? { mode: "leben", rounds: S.rounds, names: G.alive(S.lives).length ? [nameOf(ids[0])] : [], draw: !G.alive(S.lives).length }
       : { mode: "punkte", rounds: S.rounds, solo, names: G.winnersByPoints(S.totals).map(nameOf), points: S.totals[ids[0]] });
-    return { top, bar, text };
+    const win = G.winnersByPoints(S.totals);
+    const card = solo
+      ? { kind: "solo", points: S.totals[ids[0]], rounds: S.rounds, record: !!(rec0 && rec0.isRecord) }
+      : { kind: "multi", leben: S.mode === "leben", rounds: S.rounds, rows: rows.map(x => ({ name: nameOf(x.id), score: S.mode === "leben" ? S.lives[x.id] : S.totals[x.id], place: x.place })) };
+    return { top, bar, text, card };
   }
 
   /* ---------- Start ---------- */

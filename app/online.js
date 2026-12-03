@@ -4,7 +4,7 @@
   const esc = A.esc;
   let room = null, off = null, hostTimer = null, tickTimer = null;
   let curKey = null, renderToken = 0, busy = false, myName = "", qrOpen = false, lastScored = null;
-  let shareTxt = "", beatTimer = null, claiming = false, frozen = false, wake = null;
+  let shareTxt = "", shareCard = null, beatTimer = null, claiming = false, frozen = false, wake = null;
   const used = new Set();                                  // schon gezogene Fragen dieses Spiels (nur beim Host)
 
   const me = () => N.uid();
@@ -353,6 +353,7 @@
           ${leben ? "" : '<p class="muted small-text center">Dein Ergebnis steht in deiner Bestenliste.</p>'}
           <h2 class="label sectionlabel">Letzte Runde</h2>`;
         shareTxt = G.resultText({ mode: leben ? "leben" : "punkte", rounds: room.settings.rounds || (room.roundNo || 0), names: win, points: sc(ids[0] || "").points, draw: leben && !(sc(ids[0] || "").lives > 0) });
+        shareCard = { kind: "multi", leben, rounds: room.settings.rounds, rows: stand.map(x => ({ name: nm(x.id), score: leben ? sc(x.id).lives : sc(x.id).points, place: x.place })) };
         bar = `<div class="actionbar">${room.host === me() ? '<button class="btn" id="again">Nochmal spielen</button>' : '<p class="muted center small-text">Der Host kann eine neue Runde starten.</p>'}${leaveBtn}</div>`;
       } else {
         const act = R.activeIds(room), readyIds = new Set(act.filter(id => room.players[id].ready));
@@ -371,7 +372,7 @@
   function bindReveal() {
     const rd = document.getElementById("ready");
     if (rd) rd.onclick = () => { rd.disabled = true; N.setReady(true).catch(() => { rd.disabled = false; }); };
-    const sr = document.getElementById("share-res"); if (sr) sr.onclick = () => A.shareResult(shareTxt);
+    const sr = document.getElementById("share-res"); if (sr) sr.onclick = () => A.shareResult(shareTxt, shareCard);
     const ag = document.getElementById("again");
     if (ag) ag.onclick = () => {
       const patch = { state: "lobby", round: null, result: null, scores: null };
