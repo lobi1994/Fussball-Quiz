@@ -1,6 +1,6 @@
 # Fußball-Quiz
 
-Ein Handy wird reihum weitergegeben. Wer nichts nennt oder nicht in der Liste steht, verliert im Leben-Modus immer und zählt im Punkte-Modus als letzter Platz + 1. Pro Runde gibt es eine Rangliste (z. B. „Bundesliga: Meiste Tore seit 2010/11") und einen Zufallsrang. Alle nennen verdeckt einen Namen, wer am weitesten daneben liegt, verliert ein Leben.
+Ein Handy wird reihum weitergegeben. Wer nichts nennt oder nicht in der Liste steht, verliert im Leben-Modus immer und kostet im Punkte-Modus Länge der Liste + 1 Punkte. Pro Runde gibt es eine Rangliste (z. B. „Bundesliga: Meiste Tore seit 2010/11") und einen Zufallsrang. Alle nennen verdeckt einen Namen, wer am weitesten daneben liegt, verliert ein Leben.
 
 ## Starten
 ```bash

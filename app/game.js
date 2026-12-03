@@ -76,11 +76,13 @@
   }
 
   /** Abstand einer Antwort zum gesuchten Rang in Wertstufen (= Strafpunkte im Punkte-Modus).
-   *  Gleicher Wert wie das Ziel = 0; ein Tor weniger = 1, egal wie viele Plätze dazwischen liegen. */
+   *  Gleicher Wert wie das Ziel = 0; ein Tor weniger = 1, egal wie viele Plätze dazwischen liegen.
+   *  Nicht in der Liste oder keine Antwort: Anzahl der Stufen + 1. */
   function distance(list, name, target) {
-    const m = steps(list), te = list.entries.find(x => x[2] === target);
-    const ts = te ? m.index.get(te[1]) : m.n;
-    return Math.abs(stepOf(list, name) - ts);
+    const m = steps(list), e = name ? list.entries.find(x => x[0] === name) : null;
+    if (!e) return m.n + 1;                       // nicht in der Liste / keine Antwort: immer schlechter als jede echte Antwort
+    const te = list.entries.find(x => x[2] === target);
+    return Math.abs(m.index.get(e[1]) - (te ? m.index.get(te[1]) : m.n));
   }
 
   /**
@@ -89,7 +91,7 @@
    * Leben-Modus: Wer nichts nennt oder nicht in der Liste steht, verliert immer (sobald mindestens
    * einer in der Liste steht). Sonst verlieren alle mit dem größten Abstand; sind ALLE gleich weit
    * weg, verliert niemand (gilt auch zu zweit, bei einem einzigen Spieler ebenso).
-   * Punkte-Modus: points = Abstand, "nicht in der Liste"/keine Antwort zählt als letzter Platz + 1 (eine Stufe hinter dem letzten Wert).
+   * Punkte-Modus: points = Abstand, "nicht in der Liste"/keine Antwort kostet Länge der Liste (in Stufen) + 1, also immer mehr als jede echte Antwort.
    */
   function resolveRound(list, target, guesses) {
     const rows = Object.entries(guesses).map(([id, name]) => {

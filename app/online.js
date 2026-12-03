@@ -204,7 +204,7 @@
         <ol class="small-text steps">
           <li>Jede Runde nennt die App eine Rangliste und einen Platz, zum Beispiel „Platz 37“.</li>
           <li>Alle tippen gleichzeitig und verdeckt einen Spieler, Verein oder eine Nation, die dort stehen könnte.</li>
-          <li>${room.settings.mode === "punkte" ? "Der Abstand zum gesuchten Platz in Wertstufen gibt Punkte (gleicher Wert = 0). Nicht in der Liste oder keine Antwort zählt als letzter Platz + 1. Wer am Ende die wenigsten hat, gewinnt." : "Wer am weitesten daneben liegt, verliert ein Leben. Wer nichts nennt oder nicht in der Liste steht, verliert immer. Wer zuletzt noch Leben hat, gewinnt."}</li>
+          <li>${room.settings.mode === "punkte" ? "Der Abstand zum gesuchten Platz in Wertstufen gibt Punkte (gleicher Wert = 0). Nicht in der Liste oder keine Antwort: Länge der Liste + 1 Punkte. Wer am Ende die wenigsten hat, gewinnt." : "Wer am weitesten daneben liegt, verliert ein Leben. Wer nichts nennt oder nicht in der Liste steht, verliert immer. Wer zuletzt noch Leben hat, gewinnt."}</li>
         </ol></section>
       <section class="panel"><h2 class="label">Einstellungen</h2>
         <p class="small-text" style="margin:0">Modus: ${esc(modeText())} · Zeitlimit: ${esc(limitText())}<br>${n} Ranglisten passen zur Auswahl</p>

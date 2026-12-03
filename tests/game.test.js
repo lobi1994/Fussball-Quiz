@@ -32,11 +32,11 @@ t("Suche: Vereine über jeden Wortanfang", () => {
   assert.deepStrictEqual(G.search(pool, "club", ""), []);
 });
 
-t("Abstand in Wertstufen: nicht in Liste (oder keine Antwort) = eine Stufe unter dem letzten Wert", () => {
-  // Werte 10, 9, 8, 6, 5 -> Stufen 0..4; nicht genannt = Stufe 5. Ziel Platz 5 (Wert 6) = Stufe 3
+t("Abstand in Wertstufen: nicht in Liste (oder keine Antwort) = Stufen der Liste + 1", () => {
+  // Werte 10, 9, 8, 6, 5 -> 5 Stufen; Ziel Platz 5 (Wert 6) = Stufe 3; nicht genannt = 6
   assert.strictEqual(G.distance(list, "B", 5), 2);
-  assert.strictEqual(G.distance(list, "Z", 5), 2);
-  assert.strictEqual(G.distance(list, null, 5), 2);
+  assert.strictEqual(G.distance(list, "Z", 5), 6);
+  assert.strictEqual(G.distance(list, null, 5), 6);
   assert.strictEqual(G.effectiveRank(list, "Z"), 7);
   const full = { entries: Array.from({ length: 250 }, (_, i) => ["N" + i, 1000 - i, i + 1]) };
   assert.strictEqual(G.effectiveRank(full, "Fremd"), 251);
@@ -73,7 +73,7 @@ t("Abstand: viele Spieler mit gleichem Wert zählen nicht Platz für Platz (ein 
   assert.strictEqual(G.distance(l, "E3", 2), 1);
   assert.strictEqual(G.distance(l, "Z3", 2), 0);
   assert.strictEqual(G.distance(l, "Top", 62), 2);
-  assert.strictEqual(G.distance(l, "Fremd", 62), 1);
+  assert.strictEqual(G.distance(l, "Fremd", 62), 4);   // 3 Stufen + 1
   const r = G.resolveRound(l, 62, { a: "Z1", b: "Top" });
   assert.deepStrictEqual(r.rows.map(x => [x.id, x.points]), [["a", 1], ["b", 2]]);
 });
@@ -141,11 +141,15 @@ t("Nicht in der Liste oder keine Antwort verliert immer, auch wenn das Ziel weit
   assert.strictEqual(all.allEqual, true);
 });
 
-t("Punkte-Modus: nicht in der Liste oder keine Antwort zählt als letzter Platz + 1, ohne Extra-Aufschlag", () => {
-  // Werte 10, 9, 8, 6, 5 = Stufen 0..4, nicht in der Liste = Stufe 5; Ziel Platz 5 (Stufe 3)
+t("Punkte-Modus: nicht in der Liste oder keine Antwort kostet Stufen der Liste + 1, immer mehr als jede echte Antwort", () => {
+  // Werte 10, 9, 8, 6, 5 = 5 Stufen -> 6 Punkte, egal welches Ziel
   const r = G.resolveRound(list, 5, { a: "E", b: "Z", c: null });
-  const pts = Object.fromEntries(r.rows.map(x => [x.id, x.points]));
-  assert.deepStrictEqual(pts, { a: 0, b: 2, c: 2 });
+  assert.deepStrictEqual(Object.fromEntries(r.rows.map(x => [x.id, x.points])), { a: 0, b: 6, c: 6 });
+  // Liste mit 60 Stufen, Ziel Platz 55: weitester echter Tipp (Platz 1) kostet 54, nicht genannt 61
+  const l = { entries: Array.from({ length: 60 }, (_, i) => ["N" + (i + 1), 100 - i, i + 1]) };
+  const r2 = G.resolveRound(l, 55, { a: "N1", b: "Fremd", c: "N30" });
+  assert.deepStrictEqual(Object.fromEntries(r2.rows.map(x => [x.id, x.points])), { a: 54, b: 61, c: 25 });
+  assert.strictEqual(r2.rows[r2.rows.length - 1].id, "b");
 });
 
 t("Leben und Ausscheiden", () => {
