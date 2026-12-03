@@ -16,7 +16,7 @@ node tests/game.test.js                        # Spiellogik und Daten testen
 - Gezogen werden nur existierende Ränge, 75 % aus 1–120.
 - Autovervollständigung: bei Spielern nur über den Nachnamen, Vorschläge aus **allen** Listen desselben Typs (Spieler/Verein/Nation), Akzente egal.
 - Namen, die nicht in der Liste stehen (nicht in den Top 250), zählen als **Platz Listenlänge + 1** (bei voller Top-250-Liste Platz 251, bei 34 Vereinen Platz 35).
-- **Zwei Modi:** *Leben* (siehe oben) und *Punkte*: Der Abstand zum gesuchten Platz sind die Punkte (gesucht 9, genannt 15 = 6 Punkte). Nach 5/10/15/20 Runden gewinnt, wer die **wenigsten** Punkte hat.
+- **Zwei Modi:** *Leben* (siehe oben) und *Punkte*: Der Abstand zum gesuchten Platz sind die Punkte, gezählt in Wertstufen (gleicher Wert wie das Ziel = 0, ein Tor weniger = 1, auch wenn dazwischen viele Plätze mit gleichem Wert liegen; gesucht 9, genannt 15 = 6 Punkte, wenn jeder Platz einen eigenen Wert hat). Nach 5/10/15/20 Runden gewinnt, wer die **wenigsten** Punkte hat.
 - **Einzelspiel:** 1 Spieler, nur Punkte-Modus, Rekord pro Rundenzahl lokal gespeichert.
 - **Fragen** sind strukturiert: Gegenstand (SPIELER/VEREIN/NATION), ausformulierte Frage, Aufgabe („Nenne einen …"), Hinweise zur Wertung. Felder `subject`, `question`, `ask`, `note` entstehen in `tools/build_lists.py`.
 - **Fragenübersicht** nur für den Betreiber: `app/fragen.html` (nicht verlinkt, noindex). Zugriffsschutz noch offen.

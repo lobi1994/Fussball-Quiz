@@ -58,9 +58,29 @@
     return r === null ? unlistedRank(list) : r;
   }
 
-  /** Abstand einer Antwort zum gesuchten Rang (= Strafpunkte im Punkte-Modus). */
+  const stepCache = new WeakMap();
+  /** Wertstufen der Liste: absteigend sortierte, verschiedene Werte -> Stufe (0 = bester Wert). */
+  function steps(list) {
+    let m = stepCache.get(list);
+    if (!m) {
+      const vals = [...new Set(list.entries.map(e => e[1]))].sort((a, b) => b - a);
+      m = { index: new Map(vals.map((v, i) => [v, i])), n: vals.length };
+      stepCache.set(list, m);
+    }
+    return m;
+  }
+  /** Stufe einer Antwort; nicht in der Liste (oder keine Antwort) = eine Stufe unter dem letzten Wert. */
+  function stepOf(list, name) {
+    const m = steps(list), e = name ? list.entries.find(x => x[0] === name) : null;
+    return e ? m.index.get(e[1]) : m.n;
+  }
+
+  /** Abstand einer Antwort zum gesuchten Rang in Wertstufen (= Strafpunkte im Punkte-Modus).
+   *  Gleicher Wert wie das Ziel = 0; ein Tor weniger = 1, egal wie viele Plätze dazwischen liegen. */
   function distance(list, name, target) {
-    return Math.abs(effectiveRank(list, name) - target);
+    const m = steps(list), te = list.entries.find(x => x[2] === target);
+    const ts = te ? m.index.get(te[1]) : m.n;
+    return Math.abs(stepOf(list, name) - ts);
   }
 
   /**

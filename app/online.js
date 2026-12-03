@@ -204,7 +204,7 @@
         <ol class="small-text steps">
           <li>Jede Runde nennt die App eine Rangliste und einen Platz, zum Beispiel „Platz 37“.</li>
           <li>Alle tippen gleichzeitig und verdeckt einen Spieler, Verein oder eine Nation, die dort stehen könnte.</li>
-          <li>${room.settings.mode === "punkte" ? "Der Abstand zum gesuchten Platz gibt Punkte. Wer am Ende die wenigsten hat, gewinnt." : "Wer am weitesten daneben liegt, verliert ein Leben. Wer zuletzt noch Leben hat, gewinnt."}</li>
+          <li>${room.settings.mode === "punkte" ? "Der Abstand zum gesuchten Platz in Wertstufen gibt Punkte (gleicher Wert = 0). Wer am Ende die wenigsten hat, gewinnt." : "Wer am weitesten daneben liegt, verliert ein Leben. Wer zuletzt noch Leben hat, gewinnt."}</li>
         </ol></section>
       <section class="panel"><h2 class="label">Einstellungen</h2>
         <p class="small-text" style="margin:0">Modus: ${esc(modeText())} · Zeitlimit: ${esc(limitText())}<br>${n} Ranglisten passen zur Auswahl</p>
@@ -331,7 +331,7 @@
         return `<li class="result${lost ? " lose" : ""}${isBest ? " best" : ""}" style="--i:${i}"><div class="who2">
           <div class="nm">${esc(nm(x.id))}${isBest ? ' <span class="tagbest">Am nächsten</span>' : ""}</div>
           <div class="ans">${esc(x.name || "–")}</div>
-          <div class="meta">${x.listed ? `Platz ${x.rank} · ${x.value} ${unit}` : x.name ? `nicht in der Liste, zählt als Platz ${x.effRank}` : `keine Antwort, zählt als Platz ${x.effRank}`}</div>
+          <div class="meta">${x.listed ? `Platz ${x.rank} · ${x.value} ${unit}` : x.name ? `nicht in der Liste, zählt als schlechter als alle Plätze` : `keine Antwort, zählt als schlechter als alle Plätze`}</div>
           <div class="status">${leben ? A.hearts(sc(x.id).lives) : `<span class="muted">gesamt ${sc(x.id).points}</span>`}${lost ? ' <span class="pill">−1 Leben</span>' : ""}</div></div>
           <div class="dist"><span class="num">${leben ? x.dist : "+" + x.points}</span><span class="cap">${leben ? "Abstand" : "Punkte"}</span></div></li>`;
       };

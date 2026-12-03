@@ -1,6 +1,6 @@
 /* Oberfläche: Ein Handy wird reihum weitergegeben, Eingaben bleiben verdeckt. */
 (() => {
-  const VERSION = "0.8.0";
+  const VERSION = "0.8.1";
   const BUILD = "__BUILD__";   // wird beim Veröffentlichen durch die Commit-Kennung ersetzt (siehe .github/workflows/pages.yml)
   const buildLabel = BUILD.startsWith("__") ? "lokal" : BUILD;
   const G = window.Game;
@@ -128,7 +128,7 @@
         </div>
         <p class="muted small-text">${c.mode === "leben"
           ? `${G.LIVES} Leben. Wer am weitesten vom gesuchten Platz weg ist, verliert eins. Wer zuletzt übrig ist, gewinnt.`
-          : "Der Abstand zum gesuchten Platz sind deine Punkte (Platz 15 bei gesuchtem Platz 9 = 6 Punkte). Wer nach allen Runden die wenigsten hat, gewinnt."}</p>
+          : "Der Abstand zum gesuchten Platz sind deine Punkte. Gezählt werden Wertstufen: Wer denselben Wert hat wie der gesuchte Platz, bekommt 0, jeder andere Wert dazwischen zählt 1 (Platz 15 bei gesuchtem Platz 9 = 6 Punkte, wenn jeder Platz einen eigenen Wert hat). Wer nach allen Runden die wenigsten hat, gewinnt."}</p>
         ${c.mode === "punkte" ? `<h3 class="label sub">Runden</h3><div class="seg" role="group" aria-label="Runden">${ROUNDS.map(n => `<button data-rounds="${n}" aria-pressed="${c.rounds === n}">${n}</button>`).join("")}</div>` : ""}
       </section>
 
@@ -512,7 +512,7 @@
         <div class="who2">
           <div class="nm">${esc(nameOf(x.id))}${isBest ? ` <span class="tagbest">Am nächsten</span>` : ""}</div>
           <div class="ans">${esc(x.name || "–")}</div>
-          <div class="meta">${x.listed ? `Platz ${x.rank} · ${x.value} ${unit}` : `nicht in der Liste, zählt als Platz ${x.effRank}`}</div>
+          <div class="meta">${x.listed ? `Platz ${x.rank} · ${x.value} ${unit}` : `nicht in der Liste, zählt als schlechter als alle Plätze`}</div>
           <div class="status">${leben ? hearts(S.lives[x.id]) : `<span class="muted">gesamt ${S.totals[x.id]}</span>`}${lost ? ` <span class="pill">−1 Leben</span>` : ""}</div>
         </div>
         <div class="dist"><span class="num">${leben ? x.dist : "+" + x.points}</span><span class="cap">${unitLabel}</span></div>

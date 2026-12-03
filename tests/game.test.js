@@ -32,9 +32,9 @@ t("Suche: Vereine über jeden Wortanfang", () => {
   assert.deepStrictEqual(G.search(pool, "club", ""), []);
 });
 
-t("Abstand: nicht in Liste (oder keine Antwort) zählt als Platz Länge + 1", () => {
-  // list hat 6 Einträge -> Platz 7
-  assert.strictEqual(G.distance(list, "B", 5), 3);
+t("Abstand in Wertstufen: nicht in Liste (oder keine Antwort) = eine Stufe unter dem letzten Wert", () => {
+  // Werte 10, 9, 8, 6, 5 -> Stufen 0..4; nicht genannt = Stufe 5. Ziel Platz 5 (Wert 6) = Stufe 3
+  assert.strictEqual(G.distance(list, "B", 5), 2);
   assert.strictEqual(G.distance(list, "Z", 5), 2);
   assert.strictEqual(G.distance(list, null, 5), 2);
   assert.strictEqual(G.effectiveRank(list, "Z"), 7);
@@ -60,8 +60,22 @@ t("Punkte-Modus: wenigste Punkte gewinnt, bei Gleichstand mehrere Sieger", () =>
 
 t("Einzelspieler: Abstand zählt, niemand verliert im Leben-Modus", () => {
   const r = G.resolveRound(list, 3, { solo: "F" });
-  assert.strictEqual(r.rows[0].points, 3);
+  assert.strictEqual(r.rows[0].points, 2);
   assert.deepStrictEqual(r.losers, []);
+});
+
+t("Abstand: viele Spieler mit gleichem Wert zählen nicht Platz für Platz (ein Tor weniger = 1 Punkt)", () => {
+  // Platz 1: 16 Tore; Plätze 2-111: je 2 Tore; Plätze 112-176: je 1 Tor ... (hier verkürzt: 60 Spieler mit 2, 65 mit 1)
+  const entries = [["Top", 16, 1]];
+  for (let i = 0; i < 60; i++) entries.push(["Z" + i, 2, 2]);
+  for (let i = 0; i < 65; i++) entries.push(["E" + i, 1, 62]);
+  const l = { entries };
+  assert.strictEqual(G.distance(l, "E3", 2), 1);
+  assert.strictEqual(G.distance(l, "Z3", 2), 0);
+  assert.strictEqual(G.distance(l, "Top", 62), 2);
+  assert.strictEqual(G.distance(l, "Fremd", 62), 1);
+  const r = G.resolveRound(l, 62, { a: "Z1", b: "Top" });
+  assert.deepStrictEqual(r.rows.map(x => [x.id, x.points]), [["a", 1], ["b", 2]]);
 });
 
 t("Gleichstand im Rang: beide Einträge sind richtig", () => {
@@ -76,29 +90,29 @@ t("Nur der Entfernteste verliert", () => {
 });
 
 t("Mehrere gleich weit weg und am weitesten: alle verlieren", () => {
-  // Ziel 3: A (Rang 1) und E (Rang 5) sind beide 2 weg, C trifft
-  const r = G.resolveRound(list, 3, { p1: "C", p2: "A", p3: "E" });
+  // Ziel 3: A (Rang 1) und F (Rang 6) sind beide 2 Wertstufen weg, C trifft
+  const r = G.resolveRound(list, 3, { p1: "C", p2: "A", p3: "F" });
   assert.deepStrictEqual(r.losers.sort(), ["p2", "p3"]);
 });
 
 t("Zu zweit gleich weit weg: keiner verliert", () => {
-  const r = G.resolveRound(list, 3, { p1: "A", p2: "E" });
+  const r = G.resolveRound(list, 3, { p1: "A", p2: "F" });
   assert.strictEqual(r.allEqual, true);
   assert.deepStrictEqual(r.losers, []);
 });
 
 t("Zu zweit, einer besser: der andere verliert", () => {
-  const r = G.resolveRound(list, 3, { p1: "B", p2: "E" });
+  const r = G.resolveRound(list, 3, { p1: "B", p2: "A" });
   assert.deepStrictEqual(r.losers, ["p2"]);
 });
 
 t("Alle gleich weit weg (auch bei mehr als zwei): keiner verliert", () => {
-  const r = G.resolveRound(list, 3, { p1: "A", p2: "E", p3: "A" });
+  const r = G.resolveRound(list, 3, { p1: "A", p2: "F", p3: "A" });
   assert.deepStrictEqual(r.losers, []);
 });
 
 t("Zu fünft: die letzten beiden gleich weit weg verlieren beide", () => {
-  const r = G.resolveRound(list, 3, { p1: "C", p2: "D", p3: "B", p4: "A", p5: "E" });
+  const r = G.resolveRound(list, 3, { p1: "C", p2: "D", p3: "B", p4: "A", p5: "F" });
   assert.deepStrictEqual(r.losers.sort(), ["p4", "p5"]);
 });
 
