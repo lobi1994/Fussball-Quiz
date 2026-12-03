@@ -37,7 +37,7 @@
       <section class="panel"><h2 class="label">So geht's</h2><ol class="small-text steps">
         <li>Jede Runde nennt die App eine Rangliste und einen Platz, zum Beispiel „Platz 37“.</li>
         <li>Alle tippen gleichzeitig und verdeckt einen Spieler, Verein oder eine Nation, die dort stehen könnte.</li>
-        <li>Wer am weitesten daneben liegt, verliert ein Leben. Wer zuletzt noch Leben hat, gewinnt.</li></ol></section>
+        <li>Wer am weitesten daneben liegt, verliert ein Leben. Wer nichts nennt oder nicht in der Liste steht, verliert immer. Wer zuletzt noch Leben hat, gewinnt.</li></ol></section>
       <div class="card center"><div class="spinner" aria-hidden="true"></div><p>Warte, bis Anna das Spiel startet …</p>
         <div class="muted small-text">Modus: Leben (3) · Zeitlimit: 30 s</div></div>
       <div class="actionbar"><button class="btn ghost">Raum verlassen</button></div>`,

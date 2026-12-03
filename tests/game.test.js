@@ -129,6 +129,25 @@ t("Name außerhalb der Liste schlägt einen Treffer weit hinten nicht", () => {
   assert.deepStrictEqual(r.losers, ["b"]);
 });
 
+t("Nicht in der Liste oder keine Antwort verliert immer, auch wenn das Ziel weit hinten liegt", () => {
+  const big = { entries: Array.from({ length: 250 }, (_, i) => ["N" + i, 1000 - i, i + 1]) };
+  // Ziel Platz 240; a nennt Platz 1 (weit weg, aber in der Liste), b nennt nichts, c einen Fremden
+  const r = G.resolveRound(big, 240, { a: "N0", b: null, c: "Fremd" });
+  assert.deepStrictEqual(r.losers.sort(), ["b", "c"]);
+  assert.strictEqual(r.rows[0].id, "a");
+  // Alle nicht in der Liste: gleich schlecht, keiner verliert
+  const all = G.resolveRound(big, 240, { a: null, b: "Fremd" });
+  assert.deepStrictEqual(all.losers, []);
+  assert.strictEqual(all.allEqual, true);
+});
+
+t("Punkte-Modus: nicht in der Liste oder keine Antwort kostet 10 Punkte extra", () => {
+  assert.strictEqual(G.UNLISTED_PENALTY, 10);
+  const r = G.resolveRound(list, 5, { a: "E", b: "Z", c: null });
+  const pts = Object.fromEntries(r.rows.map(x => [x.id, x.points]));
+  assert.deepStrictEqual(pts, { a: 0, b: 12, c: 12 });
+});
+
 t("Leben und Ausscheiden", () => {
   let lives = { a: 3, b: 1 };
   lives = G.applyLosses(lives, ["b"]);
