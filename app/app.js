@@ -1,6 +1,6 @@
 /* Oberfläche: Ein Handy wird reihum weitergegeben, Eingaben bleiben verdeckt. */
 (() => {
-  const VERSION = "0.8.2";
+  const VERSION = "0.8.3";
   const BUILD = "__BUILD__";   // wird beim Veröffentlichen durch die Commit-Kennung ersetzt (siehe .github/workflows/pages.yml)
   const buildLabel = BUILD.startsWith("__") ? "lokal" : BUILD;
   const G = window.Game;
@@ -128,7 +128,7 @@
         </div>
         <p class="muted small-text">${c.mode === "leben"
           ? `${G.LIVES} Leben. Wer am weitesten vom gesuchten Platz weg ist, verliert eins. Wer zuletzt übrig ist, gewinnt.`
-          : "Der Abstand zum gesuchten Platz sind deine Punkte. Gezählt werden Wertstufen: Wer denselben Wert hat wie der gesuchte Platz, bekommt 0, jeder andere Wert dazwischen zählt 1; nicht in der Liste oder keine Antwort kostet 10 Punkte extra (Platz 15 bei gesuchtem Platz 9 = 6 Punkte, wenn jeder Platz einen eigenen Wert hat). Wer nach allen Runden die wenigsten hat, gewinnt."}</p>
+          : "Der Abstand zum gesuchten Platz sind deine Punkte. Gezählt werden Wertstufen: Wer denselben Wert hat wie der gesuchte Platz, bekommt 0, jeder andere Wert dazwischen zählt 1; nicht in der Liste oder keine Antwort zählt als letzter Platz + 1 (Platz 15 bei gesuchtem Platz 9 = 6 Punkte, wenn jeder Platz einen eigenen Wert hat). Wer nach allen Runden die wenigsten hat, gewinnt."}</p>
         ${c.mode === "punkte" ? `<h3 class="label sub">Runden</h3><div class="seg" role="group" aria-label="Runden">${ROUNDS.map(n => `<button data-rounds="${n}" aria-pressed="${c.rounds === n}">${n}</button>`).join("")}</div>` : ""}
       </section>
 

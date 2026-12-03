@@ -75,9 +75,6 @@
     return e ? m.index.get(e[1]) : m.n;
   }
 
-  /** Aufschlag auf den Abstand für "nicht in der Liste" oder keine Antwort (Punkte-Modus). */
-  const UNLISTED_PENALTY = 10;
-
   /** Abstand einer Antwort zum gesuchten Rang in Wertstufen (= Strafpunkte im Punkte-Modus).
    *  Gleicher Wert wie das Ziel = 0; ein Tor weniger = 1, egal wie viele Plätze dazwischen liegen. */
   function distance(list, name, target) {
@@ -92,13 +89,13 @@
    * Leben-Modus: Wer nichts nennt oder nicht in der Liste steht, verliert immer (sobald mindestens
    * einer in der Liste steht). Sonst verlieren alle mit dem größten Abstand; sind ALLE gleich weit
    * weg, verliert niemand (gilt auch zu zweit, bei einem einzigen Spieler ebenso).
-   * Punkte-Modus: points = Abstand, bei "nicht in der Liste"/keine Antwort 10 mehr.
+   * Punkte-Modus: points = Abstand, "nicht in der Liste"/keine Antwort zählt als letzter Platz + 1 (eine Stufe hinter dem letzten Wert).
    */
   function resolveRound(list, target, guesses) {
     const rows = Object.entries(guesses).map(([id, name]) => {
       const e = name ? list.entries.find(x => x[0] === name) : null;
       return { id, name: name || null, rank: e ? e[2] : null, value: e ? e[1] : null,
-               listed: !!e, effRank: effectiveRank(list, name), dist: distance(list, name, target) + (e ? 0 : UNLISTED_PENALTY) };
+               listed: !!e, effRank: effectiveRank(list, name), dist: distance(list, name, target) };
     });
     rows.sort((a, b) => (a.listed ? 0 : 1) - (b.listed ? 0 : 1) || a.dist - b.dist);
     rows.forEach(r => { r.points = r.dist; });
@@ -196,6 +193,6 @@
       ? `Fußball-Quiz: ${w} ${verb} mit ${o.points} Punkten in ${n}. Wer kann das schlagen?`
       : `Fußball-Quiz: ${w} ${verb} das Spiel. Wer kann das schlagen?`;
   };
-  return { resultText, LIVES, unlistedRank, norm, search, rankOf, effectiveRank, drawRank, distance, UNLISTED_PENALTY, resolveRound,
+  return { resultText, LIVES, unlistedRank, norm, search, rankOf, effectiveRank, drawRank, distance, resolveRound,
            addPoints, winnersByPoints, applyLosses, alive, solution, solutionGroups, filterLists, addScore, topScores, bestFor, BOARD_MAX };
 });

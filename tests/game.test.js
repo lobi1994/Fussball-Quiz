@@ -141,11 +141,11 @@ t("Nicht in der Liste oder keine Antwort verliert immer, auch wenn das Ziel weit
   assert.strictEqual(all.allEqual, true);
 });
 
-t("Punkte-Modus: nicht in der Liste oder keine Antwort kostet 10 Punkte extra", () => {
-  assert.strictEqual(G.UNLISTED_PENALTY, 10);
+t("Punkte-Modus: nicht in der Liste oder keine Antwort zählt als letzter Platz + 1, ohne Extra-Aufschlag", () => {
+  // Werte 10, 9, 8, 6, 5 = Stufen 0..4, nicht in der Liste = Stufe 5; Ziel Platz 5 (Stufe 3)
   const r = G.resolveRound(list, 5, { a: "E", b: "Z", c: null });
   const pts = Object.fromEntries(r.rows.map(x => [x.id, x.points]));
-  assert.deepStrictEqual(pts, { a: 0, b: 12, c: 12 });
+  assert.deepStrictEqual(pts, { a: 0, b: 2, c: 2 });
 });
 
 t("Leben und Ausscheiden", () => {
