@@ -1,6 +1,6 @@
 /* Oberfläche: Ein Handy wird reihum weitergegeben, Eingaben bleiben verdeckt. */
 (() => {
-  const VERSION = "0.8.4";
+  const VERSION = "0.9.0";
   const BUILD = "__BUILD__";   // wird beim Veröffentlichen durch die Commit-Kennung ersetzt (siehe .github/workflows/pages.yml)
   const buildLabel = BUILD.startsWith("__") ? "lokal" : BUILD;
   const G = window.Game;
@@ -363,19 +363,18 @@
     S.totals = Object.fromEntries(S.players.map(p => [p.id, 0]));
     S.roundNo = 0;
     S.used = new Set();
+    S.round = null;
     newRound();
   }
 
   /* ---------- Runde ---------- */
   async function newRound() {
     const pool = G.filterLists(active(), S.cfg.diffs, S.cfg.comps);
-    let fresh = pool.filter(l => !S.used.has(l.id));
-    if (!fresh.length) { S.used.clear(); fresh = pool; }
-    const meta = fresh[Math.floor(Math.random() * fresh.length)];
-    S.used.add(meta.id);
+    const prev = S.round;
+    const meta = G.pickList(pool, S.used, prev && prev.meta);
     const list = await loadList(meta.id);
     S.roundNo++;
-    S.round = { meta, list, target: G.drawRank(list), order: S.mode === "leben" ? G.alive(S.lives) : S.players.map(p => p.id),
+    S.round = { meta, list, target: G.drawRank(list, null, prev && prev.target), order: S.mode === "leben" ? G.alive(S.lives) : S.players.map(p => p.id),
                 pos: 0, guesses: {}, taken: new Set() };
     handover();
   }

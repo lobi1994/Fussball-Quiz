@@ -39,14 +39,48 @@
     return e ? e[2] : null;
   }
 
-  /** Zufallsrang: nur Ränge, die in der Liste vorkommen. 75 % aus 1-120, sonst aus dem Rest. */
-  function drawRank(list, rnd) {
+  /** Zone eines Rangs (zur Streuung über die Runden): 1-10, 11-40, 41-120, darüber. */
+  function zoneOf(rank) { return rank <= 10 ? 0 : rank <= 40 ? 1 : rank <= HEAD_MAX ? 2 : 3; }
+
+  /** Zufallsrang: nur Ränge, die in der Liste vorkommen. 75 % aus 1-120, sonst aus dem Rest.
+   *  prevRank (Rang der letzten Runde, optional): der neue Rang liegt mindestens min(15, 25 % der Liste)
+   *  Plätze davon entfernt und in einer anderen Zone (1-10, 11-40, 41-120, darüber), soweit die Liste das hergibt. */
+  function drawRank(list, rnd, prevRank) {
     rnd = rnd || Math.random;
     const ranks = [...new Set(list.entries.map(e => e[2]))];
-    const head = ranks.filter(r => r <= HEAD_MAX), tail = ranks.filter(r => r > HEAD_MAX);
+    let cand = ranks;
+    if (prevRank) {
+      const gap = Math.min(15, Math.ceil(0.25 * Math.max(...ranks)));
+      const far = ranks.filter(r => Math.abs(r - prevRank) >= gap);
+      const other = far.filter(r => zoneOf(r) !== zoneOf(prevRank));
+      cand = other.length ? other : far.length ? far : ranks;
+    }
+    const head = cand.filter(r => r <= HEAD_MAX), tail = cand.filter(r => r > HEAD_MAX);
     const useHead = tail.length === 0 || (head.length > 0 && rnd() < HEAD_SHARE);
     const bucket = useHead ? head : tail;
     return bucket[Math.floor(rnd() * bucket.length)];
+  }
+
+  /** Wählt die nächste Frage. used: schon gespielte Listen-IDs (wird ergänzt, bei leerem Rest zurückgesetzt).
+   *  prev: die Liste der letzten Runde (meta). Bevorzugt eine andere Liga/Wettbewerb UND einen anderen Typ
+   *  (Verein/Spieler/Nation), sonst nur eine andere Liga, sonst nur anderen Typ, zuletzt egal (aber nie dieselbe Liste). */
+  function pickList(pool, used, prev, rnd) {
+    rnd = rnd || Math.random;
+    if (!pool.length) return null;
+    let fresh = pool.filter(l => !used.has(l.id));
+    if (!fresh.length) { used.clear(); fresh = pool; }
+    const tiers = [
+      l => !prev || (l.competition !== prev.competition && l.type !== prev.type),
+      l => !prev || l.competition !== prev.competition,
+      l => !prev || l.type !== prev.type,
+      l => !prev || l.id !== prev.id,
+      () => true,
+    ];
+    let cand = fresh;
+    for (const ok of tiers) { const c = fresh.filter(ok); if (c.length) { cand = c; break; } }
+    const meta = cand[Math.floor(rnd() * cand.length)];
+    used.add(meta.id);
+    return meta;
   }
 
   /** Wer nicht in der Liste steht (oder nichts nennt), zählt als Platz Länge + 1
@@ -195,6 +229,6 @@
       ? `Fußball-Quiz: ${w} ${verb} mit ${o.points} Punkten in ${n}. Wer kann das schlagen?`
       : `Fußball-Quiz: ${w} ${verb} das Spiel. Wer kann das schlagen?`;
   };
-  return { resultText, LIVES, unlistedRank, norm, search, rankOf, effectiveRank, drawRank, distance, resolveRound,
+  return { resultText, LIVES, unlistedRank, norm, search, rankOf, effectiveRank, drawRank, pickList, distance, resolveRound,
            addPoints, winnersByPoints, applyLosses, alive, solution, solutionGroups, filterLists, addScore, topScores, bestFor, BOARD_MAX };
 });

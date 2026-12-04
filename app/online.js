@@ -5,6 +5,7 @@
   let room = null, off = null, hostTimer = null, tickTimer = null;
   let curKey = null, renderToken = 0, busy = false, myName = "", qrOpen = false, lastScored = null;
   let shareTxt = "", shareCard = null, beatTimer = null, claiming = false, frozen = false, wake = null;
+  let last = null;                                         // Liste und Rang der letzten Runde (nur beim Host)
   const used = new Set();                                  // schon gezogene Fragen dieses Spiels (nur beim Host)
 
   const me = () => N.uid();
@@ -49,7 +50,7 @@
   function begin(code, name) {
     myName = name; sess.set(code, name);
     if (location.search) history.replaceState(null, "", location.pathname);   // Einladungslink aus der Adresse entfernen
-    room = null; curKey = null; used.clear();
+    room = null; curKey = null; used.clear(); last = null;
     off = N.watch(onRoom);
     hostTimer = setInterval(hostTick, 500);
     tickTimer = setInterval(tick, 250);
@@ -79,18 +80,15 @@
   function pickList() {
     const s = room.settings;
     const pool = G.filterLists(A.active(), vals(s.diffs), vals(s.comps));
-    if (!pool.length) return null;
-    let fresh = pool.filter(l => !used.has(l.id));
-    if (!fresh.length) { used.clear(); fresh = pool; }
-    const meta = fresh[Math.floor(Math.random() * fresh.length)];
-    used.add(meta.id);
-    return meta;
+    return G.pickList(pool, used, last && last.meta);
   }
   async function startRound() {
     const meta = pickList();
     if (!meta) return false;
     const list = await A.loadList(meta.id);
-    await N.update(R.startRoundPatch(room, N.now(), { listId: meta.id, target: G.drawRank(list) }));
+    const target = G.drawRank(list, null, last && last.target);
+    last = { meta, target };
+    await N.update(R.startRoundPatch(room, N.now(), { listId: meta.id, target }));
     return true;
   }
   /** Der Host ist weg (offline oder Herzschlag bleibt aus)? Dann übernimmt, wer am längsten dabei ist. */
@@ -377,7 +375,7 @@
     if (ag) ag.onclick = () => {
       const patch = { state: "lobby", round: null, result: null, scores: null };
       for (const id of R.playerIds(room)) patch["players/" + id + "/ready"] = false;
-      used.clear(); N.update(patch);
+      used.clear(); last = null; N.update(patch);
     };
     bindLeave();
   }

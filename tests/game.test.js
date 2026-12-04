@@ -152,6 +152,41 @@ t("Punkte-Modus: nicht in der Liste oder keine Antwort kostet Stufen der Liste +
   assert.strictEqual(r2.rows[r2.rows.length - 1].id, "b");
 });
 
+t("Listenwahl: nie zweimal dieselbe Liga und denselben Typ hintereinander, wenn es Alternativen gibt", () => {
+  const pool = [
+    { id: "a1", competition: "BL", type: "club" }, { id: "a2", competition: "BL", type: "player" },
+    { id: "b1", competition: "PL", type: "club" }, { id: "b2", competition: "PL", type: "player" },
+    { id: "c1", competition: "WM", type: "nation" },
+  ];
+  for (let i = 0; i < 300; i++) {
+    const used = new Set(), prev = pool[i % pool.length];
+    const m = G.pickList(pool, used, prev);
+    assert.notStrictEqual(m.competition, prev.competition);
+    assert.notStrictEqual(m.type, prev.type);
+    assert.ok(used.has(m.id));
+  }
+  // nur eine Liga zur Auswahl: andere Liste, wenn möglich
+  const one = [{ id: "x", competition: "BL", type: "club" }, { id: "y", competition: "BL", type: "club" }];
+  for (let i = 0; i < 50; i++) assert.strictEqual(G.pickList(one, new Set(), one[0]).id, "y");
+  // nach dem Zurücksetzen nie dieselbe Liste wie zuvor, auch wenn alle gespielt sind
+  const used = new Set(["x", "y"]);
+  assert.strictEqual(G.pickList(one, used, one[1]).id, "x");
+  assert.strictEqual(G.pickList([], new Set(), null), null);
+});
+
+t("Rangziehung: Abstand zum letzten Rang und andere Zone", () => {
+  const l = { entries: Array.from({ length: 200 }, (_, i) => ["N" + (i + 1), 1000 - i, i + 1]) };
+  for (let i = 0; i < 500; i++) {
+    const prev = 1 + Math.floor(Math.random() * 200), r = G.drawRank(l, null, prev);
+    assert.ok(Math.abs(r - prev) >= 15, `Rang ${r} zu nah an ${prev}`);
+  }
+  // kurze Liste (20 Ränge): Mindestabstand 5 (25 %)
+  const s = { entries: Array.from({ length: 20 }, (_, i) => ["N" + (i + 1), 100 - i, i + 1]) };
+  for (let i = 0; i < 200; i++) assert.ok(Math.abs(G.drawRank(s, null, 10) - 10) >= 5);
+  // Liste mit nur einem Rang: trotzdem ein Ergebnis
+  assert.strictEqual(G.drawRank({ entries: [["A", 5, 1], ["B", 5, 1]] }, null, 1), 1);
+});
+
 t("Leben und Ausscheiden", () => {
   let lives = { a: 3, b: 1 };
   lives = G.applyLosses(lives, ["b"]);
