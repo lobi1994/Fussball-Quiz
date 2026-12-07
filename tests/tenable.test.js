@@ -97,6 +97,29 @@ t("Best of 7: vier Siege beenden das Match, Beginner wechselt, Unentschieden gib
   assert.strictEqual(T.matchWinner(d), null);
 });
 
+t("Menge ohne Reihenfolge: beliebige zehn aus allen richtigen Antworten", () => {
+  const set = { set: true, entries: Array.from({ length: 25 }, (_, i) => ["F" + i, "A & B", 1]) };
+  const g = T.create(set, 1, 0, 0);
+  for (let i = 24; i > 15; i--) assert.strictEqual(T.guess(g, "F" + i, 1000), "treffer");
+  assert.strictEqual(g.over, false);
+  assert.strictEqual(T.guess(g, "Falsch", 1000), "falsch");
+  T.guess(g, "F0", 1000);
+  assert.strictEqual(g.over, true);
+  assert.strictEqual(g.reason, "alle");
+  assert.strictEqual(T.top10({ set: true, entries: set.entries.slice(0, 9) }), null);
+});
+
+t("Zusatzlisten: spielbar, ohne Doppelte, Antworten stehen im Vorschlagsbestand", () => {
+  const x = JSON.parse(fs.readFileSync(path.join(__dirname, "../app/data/tenable.json")));
+  assert.strictEqual(x.lists.length, 5);
+  for (const l of x.lists) {
+    const top = T.top10(l);
+    assert.ok(top, l.id + " hat keine eindeutige Top 10");
+    assert.strictEqual(new Set(l.entries.map(e => e[0])).size, l.entries.length, l.id + " doppelt");
+    for (const e of top) assert.ok(x.pools[l.pool].includes(e[0]), l.id + ": " + e[0]);
+  }
+});
+
 t("Uhrenanzeige", () => {
   assert.strictEqual(T.clock(T.TIME_MS), "3:00");
   assert.strictEqual(T.clock(65001), "1:06");

@@ -10,7 +10,9 @@
 
   /** Kleinschreibung, ohne Akzente, ss statt ß. */
   function norm(s) {
-    return s.toLowerCase().replace(/ß/g, "ss").normalize("NFD")
+    // Buchstaben ohne Zerlegung (ı, ø, ł, đ, ð, æ) vorab ersetzen, sonst fielen sie bei der Suche einfach weg
+    return s.toLowerCase().replace(/ß/g, "ss").replace(/ı/g, "i").replace(/ø/g, "o").replace(/ł/g, "l")
+      .replace(/[đð]/g, "d").replace(/æ/g, "ae").normalize("NFD")
       .replace(/[̀-ͯ]/g, "").replace(/[^a-z0-9 ]+/g, " ").replace(/\s+/g, " ").trim();
   }
 

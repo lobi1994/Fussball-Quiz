@@ -6,8 +6,10 @@
 })(typeof self !== "undefined" ? self : this, function () {
   const TIME_MS = 180000, LIVES = 3, SIZE = 10, GAMES = 7, WINS = 4;
 
-  /** Die Top 10 einer Liste, oder null, wenn Platz 10 durch Gleichstand nicht eindeutig ist. */
+  /** Die Top 10 einer Liste, oder null, wenn Platz 10 durch Gleichstand nicht eindeutig ist.
+   *  Mengen ohne Reihenfolge (list.set, z. B. Brüderpaare): alle richtigen Antworten, gesucht sind beliebige 10. */
   function top10(list) {
+    if (list.set) return list.entries.length >= SIZE ? list.entries : null;
     const top = list.entries.filter(e => e[2] <= SIZE);
     return top.length === SIZE ? top : null;
   }

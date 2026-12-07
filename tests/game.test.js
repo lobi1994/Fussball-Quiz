@@ -196,6 +196,12 @@ t("Namen: keine Doppelgänger bei Vereinen und Spielern", () => {
   for (const n of ["Andriy Chevtchenko", "Ji-sung Park", "Ronnie Worm"]) assert.ok(!names.player.includes(n), n);
 });
 
+t("Suche findet Namen mit ı, ø, ł auch ohne Sonderzeichen", () => {
+  assert.deepStrictEqual(G.search(["Altıntop", "Ødegaard", "Błaszczykowski"], "club", "altint"), ["Altıntop"]);
+  assert.deepStrictEqual(G.search(["Ødegaard"], "club", "odeg"), ["Ødegaard"]);
+  assert.deepStrictEqual(G.search(["Jakub Błaszczykowski"], "player", "blasz"), ["Jakub Błaszczykowski"]);
+});
+
 t("Leben und Ausscheiden", () => {
   let lives = { a: 3, b: 1 };
   lives = G.applyLosses(lives, ["b"]);

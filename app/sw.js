@@ -1,7 +1,7 @@
 /* Offline-Cache: App-Dateien und Ranglisten. Version erhöhen, wenn sich Dateien ändern. */
-const VERSION = "rangquiz-v20";
+const VERSION = "rangquiz-v21";
 const SHELL = ["./", "index.html", "style.css", "game.js", "app.js", "tenable.js", "tenable-ui.js", "manifest.webmanifest", "icon.svg",
-               "data/index.json", "data/names.json"];
+               "data/index.json", "data/names.json", "data/tenable.json"];
 
 self.addEventListener("install", e => {
   e.waitUntil(caches.open(VERSION).then(c => c.addAll(SHELL)).then(() => self.skipWaiting()));

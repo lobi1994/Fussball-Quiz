@@ -22,3 +22,5 @@ Der Programmcode steht unter der MIT-Lizenz (`LICENSE`).
 - Dies ist ein privates, nichtkommerzielles Hobbyprojekt. Es ist nicht mit Ligen, Verbänden oder Vereinen verbunden.
 - Es werden keine Vereins-, Liga- oder Verbandslogos verwendet.
 - Alle Angaben ohne Gewähr. Fehler in den Quellen können übernommen sein.
+
+- Tenable-Zusatzlisten (`app/data/tenable.json`): Auszüge aus der englischen Wikipedia (Transfers, Stadien, Ballon d'Or, Fußballfamilien), CC BY-SA 4.0, https://creativecommons.org/licenses/by-sa/4.0/

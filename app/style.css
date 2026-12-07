@@ -227,7 +227,8 @@ button.quit { min-height: 36px; padding: 0 12px; font-size: .9rem; color: var(--
 .tboard li.miss { color: var(--muted); }
 .tboard.full { display: block; }
 .tboard.full li { min-height: 40px; margin-bottom: 4px; font-size: .95rem; }
-.tboard.full .nm { white-space: normal; }
+.tboard.full .nm { white-space: normal; flex: 1 0 48%; }
+.tboard.full .val { flex: 0 1 auto; min-width: 0; text-align: right; font-size: .8rem; line-height: 1.25; }
 .tlegend .p0 { color: var(--accent); }
 .tlegend .p1 { color: #7cc4ff; }
 .tenable .warn.good { color: var(--accent); }
