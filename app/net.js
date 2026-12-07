@@ -7,14 +7,21 @@
   const LETTERS = "ABCDEFGHJKLMNPRSTUVWXYZ";          // ohne I, O und Q (Verwechslungsgefahr)
   let fb = null, uid = null, offset = 0, code = null, presenceOff = null;
 
+  /** Bricht einen hängenden Schritt nach 15 Sekunden ab und nennt ihn, statt ewig "Verbinde …" zu zeigen. */
+  const step = (label, p) => new Promise((ok, no) => {
+    const t = setTimeout(() => no(new Error("keine Antwort bei: " + label)), 15000);
+    p.then(v => { clearTimeout(t); ok(v); }, e => { clearTimeout(t); no(e); });
+  });
+
   async function init() {
     if (fb) return fb;
-    const [A, Au, D] = await Promise.all(["firebase-app.js", "firebase-auth.js", "firebase-database.js"].map(f => import(SDK + f)));
+    const [A, Au, D] = await step("Firebase laden", Promise.all(["firebase-app.js", "firebase-auth.js", "firebase-database.js"].map(f => import(SDK + f))));
     const app = A.initializeApp(window.FIREBASE_CONFIG);
     const dev = ["localhost", "127.0.0.1"].includes(location.hostname);
     const auth = Au.initializeAuth(app, { persistence: dev ? Au.browserSessionPersistence : Au.browserLocalPersistence });
-    await auth.authStateReady();
-    if (!auth.currentUser) await Au.signInAnonymously(auth);
+    await step("gespeicherte Anmeldung lesen", auth.authStateReady());
+    if (!auth.currentUser) await step("neu anmelden", Au.signInAnonymously(auth));
+    else await step("Anmeldung prüfen", auth.currentUser.getIdToken());
     uid = auth.currentUser.uid;
     const db = D.getDatabase(app);
     D.onValue(D.ref(db, ".info/serverTimeOffset"), s => { offset = s.val() || 0; });
@@ -63,13 +70,14 @@
         const c = randomCode();
         const room = window.Room.newRoom({ uid, name, settings, now: now() });
         try {
-          await D.set(D.ref(db, "rooms/" + c), room); code = c; startPresence();
+          await step("Datenbank (Raum anlegen)", D.set(D.ref(db, "rooms/" + c), room)); code = c; startPresence();
           D.set(D.ref(db, "roomIndex/" + c), now()).catch(() => {});   // Verzeichnis für das Aufräumen (ältere Regeln kennen es noch nicht)
           cleanup();
           return { ok: true, code: c };
         }
         catch (e) { lastErr = e; if (!/permission/i.test(String(e && e.message))) break; }
       }
+      if (/keine Antwort/.test(String(lastErr && lastErr.message))) throw lastErr;
       return { ok: false, error: "create_failed", detail: String(lastErr && lastErr.message) };
     },
 
@@ -78,13 +86,13 @@
       const { db, D } = await init();
       c = String(c || "").toUpperCase().trim();
       if (!/^[A-Z]{4}$/.test(c)) return { ok: false, error: "bad_code" };
-      const snap = await D.get(D.ref(db, "rooms/" + c));
+      const snap = await step("Datenbank (Raum lesen)", D.get(D.ref(db, "rooms/" + c)));
       if (!snap.exists()) return { ok: false, error: "not_found" };
       const room = snap.val();
       const chk = window.Room.canJoin(room, uid, name);
       if (!chk.ok) return chk;
       code = c;
-      if (!chk.rejoin) await D.set(D.ref(db, path("players", uid)), window.Room.joinPatch(uid, name, now())["players/" + uid]);
+      if (!chk.rejoin) await step("Datenbank (beitreten)", D.set(D.ref(db, path("players", uid)), window.Room.joinPatch(uid, name, now())["players/" + uid]));
       startPresence();
       return { ok: true, code: c, rejoin: !!chk.rejoin };
     },
