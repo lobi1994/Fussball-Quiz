@@ -297,4 +297,43 @@ t("Tenable online: leere Listen fehlen in der Datenbank, der Stand bleibt lesbar
   assert.deepStrictEqual([g.found, g.misses, g.reason, g.failed], [[], [], null, null]);
 });
 
+t("Beim Start offline, ab Runde 2 zurück: bekommt Leben bzw. Punktestand, und die Auswertung läuft", () => {
+  for (const mode of ["leben", "punkte"]) {
+    let room = lobby({ mode });
+    room = R.applyPatch(room, { "players/p2/online": false });
+    room = start(room);
+    assert.deepStrictEqual(room.round.order, ["h", "p1"]);
+    let now = T0 + 10000;
+    room = answer(room, "h", BEST, now);
+    room = answer(room, "p1", NEAR, now);
+    room = hostRun(room, now);
+    assert.strictEqual(room.state, "reveal");
+    room = R.applyPatch(room, { "players/p2/online": true });
+    room = readyAll(room, ["h", "p1", "p2"]);
+    room = hostRun(room, now + 1000);
+    assert.deepStrictEqual(room.round.order, ["h", "p1", "p2"]);
+    if (mode === "leben") assert.strictEqual(room.scores.p2.lives, G.LIVES);
+    else assert.strictEqual(room.scores.p2.points, room.scores.p1.points);   // kein Vorteil durch Verpassen
+    now += 10000;
+    room = answer(room, "h", BEST, now);
+    room = answer(room, "p1", NEAR, now);
+    room = answer(room, "p2", FAR, now);
+    room = hostRun(room, now);
+    assert.strictEqual(room.state, "reveal");
+    if (mode === "leben") assert.strictEqual(room.scores.p2.lives, G.LIVES - 1);
+  }
+});
+
+t("Hängender Raum ohne Eintrag für einen Mitspieler wird trotzdem aufgelöst", () => {
+  let room = start(lobby({ mode: "leben" }));
+  room = R.applyPatch(room, { "scores/p2": null });
+  const now = T0 + 10000;
+  room = answer(room, "h", BEST, now);
+  room = answer(room, "p1", NEAR, now);
+  room = answer(room, "p2", FAR, now);
+  room = hostRun(room, now);
+  assert.strictEqual(room.state, "reveal");
+  assert.strictEqual(room.scores.p2.lives, G.LIVES - 1);
+});
+
 console.log(`\n${n} Tests bestanden`);

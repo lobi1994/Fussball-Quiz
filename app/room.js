@@ -86,6 +86,14 @@
   }
   const joinPatch = (uid, name, now) => ({ ["players/" + uid]: { name: name.trim(), joined: now, online: true, ready: false } });
 
+  /** Startstand für alle in `ids`, die noch keinen haben (z. B. beim Spielstart kurz offline).
+   *  Leben-Modus: volle Leben. Punkte-Modus: so viele Punkte wie der bisher Schlechteste, damit Verpassen nichts bringt. */
+  function missingScores(room, ids) {
+    const have = room.scores || {};
+    const worst = Math.max(0, ...Object.values(have).map(s => s.points || 0));
+    return Object.fromEntries(ids.filter(id => !have[id]).map(id => [id, { lives: G.LIVES, points: worst }]));
+  }
+
   /* ---------- Runde starten (Host) ---------- */
   /** pick = { listId, target }, vom Host gewählt (Liste zufällig, Rang mit drawRank). */
   function startRoundPatch(room, now, pick) {
@@ -98,7 +106,8 @@
                endAt: limit ? startAt + limit * 1000 : null, deadline: null, answers: {}, claims: {} },
     };
     for (const id of playerIds(room)) patch["players/" + id + "/ready"] = false;
-    if (n === 1) for (const id of ids) patch["scores/" + id] = { lives: G.LIVES, points: 0 };
+    const fresh = missingScores(n === 1 ? { ...room, scores: {} } : room, ids);
+    for (const id of Object.keys(fresh)) patch["scores/" + id] = fresh[id];
     return patch;
   }
 
@@ -221,16 +230,18 @@
     for (const id of r.order) guesses[id] = (a[id] && a[id].name) || null;     // keine Antwort = nicht in der Liste
     const res = G.resolveRound(list, r.target, guesses);
     const patch = {};
-    const scores = JSON.parse(JSON.stringify(room.scores || {}));
+    // ohne Eintrag für jeden Mitspieler bliebe die Auswertung hängen
+    const scores = Object.assign(JSON.parse(JSON.stringify(room.scores || {})), missingScores(room, r.order));
     if (room.settings.mode === "leben") {
       const lives = {}; for (const id of Object.keys(scores)) lives[id] = scores[id].lives;
       const next = G.applyLosses(lives, res.losers);
-      for (const id of Object.keys(next)) { scores[id].lives = next[id]; patch["scores/" + id + "/lives"] = next[id]; }
+      for (const id of Object.keys(next)) scores[id].lives = next[id];
     } else {
       const totals = {}; for (const id of Object.keys(scores)) totals[id] = scores[id].points;
       const next = G.addPoints(totals, res.rows);
-      for (const id of Object.keys(next)) { scores[id].points = next[id]; patch["scores/" + id + "/points"] = next[id]; }
+      for (const id of Object.keys(next)) scores[id].points = next[id];
     }
+    for (const id of Object.keys(scores)) patch["scores/" + id] = scores[id];
     const over = room.settings.mode === "leben"
       ? Object.keys(scores).filter(id => scores[id].lives > 0).length <= 1
       : r.n >= room.settings.rounds;

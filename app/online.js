@@ -127,7 +127,7 @@
       else if (step.type === "startRound") await startRound();
       else if (step.type === "setDeadline") await N.update({ "round/deadline": step.at });
       else if (step.type === "resolve") await N.update(R.resolvePatch(room, await A.loadList(room.round.listId)));
-    } catch (e) { /* nächster Takt versucht es erneut */ } finally { busy = false; }
+    } catch (e) { console.error("Host-Schritt " + step.type, e); } finally { busy = false; }   // nächster Takt versucht es erneut
   }
 
   /* ---------- Anzeige ---------- */
@@ -438,7 +438,7 @@
       const r = room.round, mine = (r.answers || {})[me()], inRound = r.order.includes(me());
       const pend = new Set(ph.pending || []);
       const who = r.order.filter(id => room.players[id]);
-      const lead = !inRound ? `<div class="card center"><p style="margin:0">Du schaust zu.</p><div class="muted small-text">${room.settings.mode === "leben" ? "Du hast keine Leben mehr. " : ""}Die nächste Runde läuft ohne dich.</div></div>`
+      const lead = !inRound ? `<div class="card center"><p style="margin:0">Du schaust zu.</p><div class="muted small-text">${room.settings.mode === "leben" && room.scores && room.scores[me()] && !(room.scores[me()].lives > 0) ? "Du hast keine Leben mehr." : "Du warst beim Start dieser Runde nicht verbunden. Ab der nächsten spielst du mit."}</div></div>`
         : mine ? `<div class="card center"><div class="big" style="font-size:2.4rem" aria-hidden="true">✓</div><p style="margin:0">Antwort gespeichert</p>
               <div class="muted small-text">Du hast <strong>${esc(mine.name)}</strong> genannt. Nur für dich sichtbar.</div></div>`
         : `<div class="card center"><p style="margin:0">Zeit abgelaufen</p><div class="muted small-text">Ohne Antwort zählst du als „nicht in der Liste“.</div></div>`;
