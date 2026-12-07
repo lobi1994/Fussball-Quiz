@@ -27,6 +27,7 @@ jobs:
         run: |
           node tests/game.test.js
           node tests/room.test.js
+          node tests/tenable.test.js
 
       # Die interne Fragenübersicht hat keinen Zugriffsschutz und gehört nicht auf die öffentliche Seite.
       - name: Build site (ohne fragen.html)

@@ -1,6 +1,6 @@
 /* Oberfläche: Ein Handy wird reihum weitergegeben, Eingaben bleiben verdeckt. */
 (() => {
-  const VERSION = "0.9.0";
+  const VERSION = "0.10.0";
   const BUILD = "__BUILD__";   // wird beim Veröffentlichen durch die Commit-Kennung ersetzt (siehe .github/workflows/pages.yml)
   const buildLabel = BUILD.startsWith("__") ? "lokal" : BUILD;
   const G = window.Game;
@@ -159,6 +159,13 @@
         <a class="linkbtn" href="?vorschau=lobby">Layout-Vorschau ansehen</a>
       </details>
 
+      <section class="panel" aria-labelledby="h-tenable">
+        <h2 class="label" id="h-tenable">Fußball Tenable <span class="soon">Test</span></h2>
+        <p class="muted small-text">Finde die Top 10 einer Rangliste. 1 Spieler: 3 Minuten, 3 Leben. 2 Spieler: Duell mit zwei Uhren an einem Handy, Best of 7. Nimmt die Namen von oben.</p>
+        <button class="btn ghost" id="tenable" ${nm.length < 1 || nm.length > 2 || dup ? "disabled" : ""}>Tenable starten</button>
+        <p class="muted small-text" id="tenable-hint">${nm.length > 2 ? "Tenable geht nur zu zweit oder allein." : ""}</p>
+      </section>
+
       <div class="row two pair">
         <button class="btn ghost" id="open-board">Bestenliste</button>
         <button class="btn ghost" id="open-share">App teilen</button>
@@ -177,6 +184,7 @@
     onl.addEventListener("toggle", () => { S.onlineOpen = onl.open; });
     root.querySelectorAll("[data-limit]").forEach(b => b.onclick = () => { c.limit = +b.dataset.limit; setup(`[data-limit="${b.dataset.limit}"]`); });
     bindOnline();
+    root.querySelector("#tenable").onclick = () => window.TenableUI.start(namedPlayers());
     root.querySelector("#open-board").onclick = () => boardScreen();
     root.querySelector("#open-share").onclick = shareScreen;
 
@@ -188,6 +196,8 @@
         const again = root.querySelector(`input[data-i="${i}"]`); again.focus(); again.setSelectionRange(pos, pos); return; }
       root.querySelector("#start").disabled = n2.length < 1 || d || !eligible.length;
       root.querySelector("#warn").textContent = startHint(n2, d, eligible.length);
+      root.querySelector("#tenable").disabled = n2.length < 1 || n2.length > 2 || d;
+      root.querySelector("#tenable-hint").textContent = n2.length > 2 ? "Tenable geht nur zu zweit oder allein." : "";
     }));
     root.querySelectorAll("[data-del]").forEach(b => b.onclick = () => { c.players.splice(+b.dataset.del, 1); setup("#add"); });
     const add = root.querySelector("#add"); if (add) add.onclick = () => { c.players.push(""); setup(`input[data-i="${c.players.length - 1}"]`); };
