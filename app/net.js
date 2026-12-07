@@ -13,6 +13,23 @@
     p.then(v => { clearTimeout(t); ok(v); }, e => { clearTimeout(t); no(e); });
   });
 
+  /** Nur zur Fehlersuche: lässt sich eine Direktverbindung (WebSocket) zur Datenbank überhaupt öffnen? */
+  const probe = () => new Promise(done => {
+    let ws = null;
+    const end = txt => { clearTimeout(t); try { ws.close(); } catch (e) { /* schon zu */ } done(txt); };
+    const t = setTimeout(() => end("keine Antwort"), 8000);
+    try {
+      const host = new URL(window.FIREBASE_CONFIG.databaseURL).host;
+      ws = new WebSocket("wss://" + host + "/.ws?v=5&ns=" + host.split(".")[0]);
+      ws.onopen = () => end("ja"); ws.onerror = () => end("nein");
+    } catch (e) { end("nein"); }
+  });
+  /** Wie step, ergänzt bei der Datenbank aber, ob die Direktverbindung klappt. */
+  const dbStep = (label, p) => step(label, p).catch(async e => {
+    if (!/keine Antwort/.test(e.message)) throw e;
+    throw new Error(e.message + ", Direktverbindung: " + (await probe()) + ", Handy online: " + (navigator.onLine ? "ja" : "nein"));
+  });
+
   async function init() {
     if (fb) return fb;
     const [A, Au, D] = await step("Firebase laden", Promise.all(["firebase-app.js", "firebase-auth.js", "firebase-database.js"].map(f => import(SDK + f))));
@@ -23,6 +40,8 @@
     if (!auth.currentUser) await step("neu anmelden", Au.signInAnonymously(auth));
     else await step("Anmeldung prüfen", auth.currentUser.getIdToken());
     uid = auth.currentUser.uid;
+    // Nach einem einzigen Fehlschlag merkt sich Firebase dauerhaft "keine Direktverbindung"; jedes Mal neu versuchen
+    try { localStorage.removeItem("firebase:previous_websocket_failure"); } catch (e) { /* Speicher gesperrt */ }
     const db = D.getDatabase(app);
     D.onValue(D.ref(db, ".info/serverTimeOffset"), s => { offset = s.val() || 0; });
     fb = { db, D };
@@ -70,7 +89,7 @@
         const c = randomCode();
         const room = window.Room.newRoom({ uid, name, settings, now: now() });
         try {
-          await step("Datenbank (Raum anlegen)", D.set(D.ref(db, "rooms/" + c), room)); code = c; startPresence();
+          await dbStep("Datenbank (Raum anlegen)", D.set(D.ref(db, "rooms/" + c), room)); code = c; startPresence();
           D.set(D.ref(db, "roomIndex/" + c), now()).catch(() => {});   // Verzeichnis für das Aufräumen (ältere Regeln kennen es noch nicht)
           cleanup();
           return { ok: true, code: c };
@@ -86,13 +105,13 @@
       const { db, D } = await init();
       c = String(c || "").toUpperCase().trim();
       if (!/^[A-Z]{4}$/.test(c)) return { ok: false, error: "bad_code" };
-      const snap = await step("Datenbank (Raum lesen)", D.get(D.ref(db, "rooms/" + c)));
+      const snap = await dbStep("Datenbank (Raum lesen)", D.get(D.ref(db, "rooms/" + c)));
       if (!snap.exists()) return { ok: false, error: "not_found" };
       const room = snap.val();
       const chk = window.Room.canJoin(room, uid, name);
       if (!chk.ok) return chk;
       code = c;
-      if (!chk.rejoin) await step("Datenbank (beitreten)", D.set(D.ref(db, path("players", uid)), window.Room.joinPatch(uid, name, now())["players/" + uid]));
+      if (!chk.rejoin) await dbStep("Datenbank (beitreten)", D.set(D.ref(db, path("players", uid)), window.Room.joinPatch(uid, name, now())["players/" + uid]));
       startPresence();
       return { ok: true, code: c, rejoin: !!chk.rejoin };
     },
