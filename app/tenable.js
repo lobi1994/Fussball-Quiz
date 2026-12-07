@@ -24,7 +24,8 @@
 
   /** Restzeit von Spieler i; nur die Uhr des Spielers, der dran ist, läuft. */
   function remaining(g, i, now) {
-    return Math.max(0, g.left[i] - (!g.over && i === g.turn ? now - g.since : 0));
+    // Math.max: vor dem Start (Countdown) liegt "since" in der Zukunft, dann läuft noch nichts
+    return Math.max(0, g.left[i] - (!g.over && i === g.turn ? Math.max(0, now - g.since) : 0));
   }
 
   function finish(g, reason, now) {

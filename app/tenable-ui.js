@@ -18,23 +18,38 @@
     prepare();
   }
 
-  /** Nächste Rangliste ziehen; Listen ohne eindeutige Top 10 werden übersprungen. */
-  async function pick() {
+  async function loadExtra() {
     if (!extra) extra = await fetch("data/tenable.json").then(r => r.json()).catch(() => ({ lists: [], pools: {} }));
-    const fresh = extra.lists.filter(l => !used.has(l.id) && (!meta || l.id !== meta.id));
+    return extra;
+  }
+  /** Nächste Rangliste ziehen; Listen ohne eindeutige Top 10 werden übersprungen. Rückgabe { meta, list } oder null. */
+  async function draw(diffs, comps, usedIds, prev) {
+    await loadExtra();
+    const fresh = extra.lists.filter(l => !usedIds.has(l.id) && (!prev || l.id !== prev.id));
     if (fresh.length && Math.random() < EXTRA_SHARE) {
-      list = fresh[Math.floor(Math.random() * fresh.length)];
-      meta = list; used.add(list.id);
-      return true;
+      const l = fresh[Math.floor(Math.random() * fresh.length)];
+      usedIds.add(l.id);
+      return { meta: l, list: l };
     }
-    let pool = G.filterLists(A.active(), S.cfg.diffs, S.cfg.comps);
+    let pool = G.filterLists(A.active(), diffs, comps);
     while (pool.length) {
-      const m = G.pickList(pool, used, meta);
+      const m = G.pickList(pool, usedIds, prev);
       const l = await A.loadList(m.id);
-      if (T.top10(l)) { meta = m; list = l; return true; }
+      if (T.top10(l)) return { meta: m, list: l };
       pool = pool.filter(x => x.id !== m.id);
     }
-    return false;
+    return null;
+  }
+  async function listById(id) {
+    await loadExtra();
+    return extra.lists.find(l => l.id === id) || A.loadList(id);
+  }
+  /** Vorschläge aus einem großen Namensbestand, nie nur aus der Lösung. */
+  const suggestions = (l, query) => G.search(l.pool ? extra.pools[l.pool] : S.names[l.type], l.type === "player" ? "player" : "club", query, 8);
+  async function pick() {
+    const r = await draw(S.cfg.diffs, S.cfg.comps, used, meta);
+    if (r) { meta = r.meta; list = r.list; }
+    return !!r;
   }
 
   /** Zwischenbildschirm: Frage verdeckt, bis der Beginner auf "Los" tippt (erst dann läuft die Uhr). */
@@ -47,7 +62,7 @@
     }
     const who = match ? names[match.starter] : names[0];
     A.html(`
-      <section class="finale"><div class="label">Fußball Tenable · Test</div>
+      <section class="finale"><div class="label">Fußball Tenable</div>
         <h2 class="winner">${esc(who)} fängt an</h2>
         <p class="muted">${match ? `Spiel ${match.played + 1} von ${T.GAMES} · Stand ${esc(names[0])} ${match.wins[0]} : ${match.wins[1]} ${esc(names[1])}` : "Finde die Top 10"}</p>
       </section>
@@ -59,7 +74,7 @@
     root.querySelector("#back").onclick = leave;
   }
 
-  function boardHtml() {
+  function boardHtml(list, game) {
     if (list.set) {             // ohne Reihenfolge: zehn Felder, die sich der Reihe nach füllen
       return Array.from({ length: T.SIZE }, (_, i) => {
         const f = game.found[i], e = f && list.entries.find(x => x[0] === f.name);
@@ -73,16 +88,13 @@
     }).join("");
   }
 
-  function playersHtml() {
-    return names.map((n, i) => `<div class="tp p${i} ${match && game.turn === i ? "active" : ""}">
-      <span class="nm">${esc(n)}</span><span class="clk" data-clk="${i}">${T.clock(T.remaining(game, i, Date.now()))}</span>${hearts(game.lives[i])}</div>`).join("");
+  function playersHtml(names, game, duel, now) {
+    return names.map((n, i) => `<div class="tp p${i} ${duel && game.turn === i ? "active" : ""}">
+      <span class="nm">${esc(n)}</span><span class="clk" data-clk="${i}">${T.clock(T.remaining(game, i, now))}</span>${hearts(game.lives[i])}</div>`).join("");
   }
 
   function play() {
     game = T.create(list, names.length, match ? match.starter : 0, Date.now());
-    // Vorschläge aus einem großen Namensbestand, nie nur aus der Lösung
-    const names_ = list.pool ? extra.pools[list.pool] : S.names[list.type];
-    const searchAs = list.type === "player" ? "player" : "club";
     A.html(`<div class="inputscreen tenable">
       <div class="tplayers" id="tp"></div>
       <p class="qtext">${esc(list.question)}</p>
@@ -101,8 +113,8 @@
     let hits = [];
     const screen = root.querySelector(".tenable");
     const refresh = () => {
-      root.querySelector("#tp").innerHTML = playersHtml();
-      root.querySelector("#board").innerHTML = boardHtml();
+      root.querySelector("#tp").innerHTML = playersHtml(names, game, !!match, Date.now());
+      root.querySelector("#board").innerHTML = boardHtml(list, game);
       root.querySelector("#who").textContent = `${names[game.turn]}: ${list.ask}`;
     };
     const submit = name => {
@@ -116,7 +128,7 @@
       refresh(); q.focus();
     };
     const draw = () => {
-      hits = G.search(names_, searchAs, q.value, 8);
+      hits = suggestions(list, q.value);
       screen.classList.toggle("typing", !!q.value.trim());
       sugg.innerHTML = hits.map(n => `<li><button data-n="${esc(n)}">${esc(n)}</button></li>`).join("");
       sugg.querySelectorAll("button").forEach(b => b.onclick = () => submit(b.dataset.n));
@@ -144,10 +156,20 @@
     });
   }
 
+  const REASON = { zeit: "Die Zeit ist abgelaufen", leben: "Keine Leben mehr", aufgabe: "Aufgegeben", alle: "Alle zehn gefunden" };
+  /** Tafel mit Lösung für den Endbildschirm (auch online). */
+  const solutionHtml = (list, game, names) => `
+      <p class="qtext">${esc(list.question)}</p>
+      ${names ? `<p class="tlegend small-text"><span class="p0">■ ${esc(names[0])}</span> <span class="p1">■ ${esc(names[1])}</span> <span class="muted">grau = nicht gefunden</span></p>` : ""}
+      <ol class="tboard full">${boardHtml(list, game)}</ol>
+      ${list.set ? `<h3 class="label sub">Weitere richtige Antworten</h3><p class="muted small-text">${list.entries
+        .filter(e => !game.found.some(f => f.name === e[0])).map(e => `${esc(e[0])} (${esc(e[1])})`).join(" · ")}</p>` : ""}
+      ${list.source && list.pool ? `<p class="muted small-text">Quelle: ${esc(list.source)}</p>` : ""}`;
+
   function end() {
     stop();
     const counts = T.counts(game);
-    const why = { zeit: "Die Zeit ist abgelaufen", leben: "Keine Leben mehr", aufgabe: "Aufgegeben", alle: "Alle zehn gefunden" }[game.reason];
+    const why = REASON[game.reason];
     let title, sub, again, done = false;
     if (match) {
       const w = T.winner(game);
@@ -165,12 +187,7 @@
     A.html(`
       <section class="finale"><div class="label">${done ? "Match vorbei" : "Spiel vorbei"}</div>
         <h2 class="winner">${esc(title)}</h2><p class="muted">${esc(sub)}</p></section>
-      <p class="qtext">${esc(list.question)}</p>
-      ${match ? `<p class="tlegend small-text"><span class="p0">■ ${esc(names[0])}</span> <span class="p1">■ ${esc(names[1])}</span> <span class="muted">grau = nicht gefunden</span></p>` : ""}
-      <ol class="tboard full">${boardHtml()}</ol>
-      ${list.set ? `<h3 class="label sub">Weitere richtige Antworten</h3><p class="muted small-text">${list.entries
-        .filter(e => !game.found.some(f => f.name === e[0])).map(e => `${esc(e[0])} (${esc(e[1])})`).join(" · ")}</p>` : ""}
-      ${list.source && list.pool ? `<p class="muted small-text">Quelle: ${esc(list.source)}</p>` : ""}
+      ${solutionHtml(list, game, match ? names : null)}
       <div class="actionbar"><button class="btn" id="next">${again}</button><button class="btn ghost" id="back">Zur Startseite</button></div>`);
     root.querySelector("#next").onclick = () => {
       if (done) match = T.newMatch(Math.random() < 0.5 ? 0 : 1);
@@ -179,5 +196,5 @@
     root.querySelector("#back").onclick = leave;
   }
 
-  window.TenableUI = { start };
+  window.TenableUI = { start, draw, listById, suggestions, playersHtml, boardHtml, solutionHtml, REASON };
 })();

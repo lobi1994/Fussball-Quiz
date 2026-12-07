@@ -1,5 +1,5 @@
 /* Offline-Cache: App-Dateien und Ranglisten. Version erhöhen, wenn sich Dateien ändern. */
-const VERSION = "rangquiz-v23";
+const VERSION = "rangquiz-v24";
 const SHELL = ["./", "index.html", "style.css", "game.js", "app.js", "tenable.js", "tenable-ui.js", "manifest.webmanifest", "icon.svg",
                "data/index.json", "data/names.json", "data/tenable.json"];
 

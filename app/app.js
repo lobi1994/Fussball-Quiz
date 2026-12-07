@@ -1,6 +1,6 @@
 /* Oberfläche: Ein Handy wird reihum weitergegeben, Eingaben bleiben verdeckt. */
 (() => {
-  const VERSION = "0.12.0";
+  const VERSION = "0.13.0";
   const BUILD = "__BUILD__";   // wird beim Veröffentlichen durch die Commit-Kennung ersetzt (siehe .github/workflows/pages.yml)
   const buildLabel = BUILD.startsWith("__") ? "lokal" : BUILD;
   const G = window.Game;
@@ -259,7 +259,7 @@
   function bindOnline() {
     const warn = root.querySelector("#on-warn"), nameEl = root.querySelector("#on-name"), codeEl = root.querySelector("#on-code");
     const msgs = { bad_name: "Gib einen Namen ein (höchstens 20 Zeichen).", bad_code: "Der Raumcode hat 4 Buchstaben.", not_found: "Diesen Raum gibt es nicht.",
-      started: "Das Spiel in diesem Raum läuft schon.", full: "Der Raum ist voll (8 Spieler).", name_taken: "Dieser Name ist im Raum schon vergeben.",
+      started: "Das Spiel in diesem Raum läuft schon.", full: "Der Raum ist voll (8 Spieler).", full2: "Der Raum spielt Tenable und ist schon voll (2 Spieler).", name_taken: "Dieser Name ist im Raum schon vergeben.",
       create_failed: "Raum konnte nicht angelegt werden. Sind die Firebase-Regeln veröffentlicht?" };
     const go = async (kind) => {
       const name = nameEl.value.trim();

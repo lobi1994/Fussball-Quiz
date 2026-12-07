@@ -108,6 +108,9 @@
       return { ok: true };
     },
 
+    /** Tenable: Antwort ablegen; der Host wertet sie aus und löscht sie wieder (dieselben Regeln wie bei Runden-Antworten). */
+    guess(name) { const { db, D } = fb; return D.set(D.ref(db, path("round", "answers", uid)), { name: String(name), at: now() }); },
+
     /** Host-Herzschlag (Serverzeit): zeigt den anderen, dass der Host-Bildschirm noch läuft. */
     beat() { const { db, D } = fb; return D.set(D.ref(db, path("hostBeat")), D.serverTimestamp()); },
     setReady(v) { const { db, D } = fb; return D.set(D.ref(db, path("players", uid, "ready")), !!v); },

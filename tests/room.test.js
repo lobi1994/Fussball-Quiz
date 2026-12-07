@@ -238,4 +238,63 @@ t("Host-Wechsel durch ausbleibenden Herzschlag (Handy gesperrt, Verbindung wirkt
   assert.strictEqual(R.hostCandidate(back, T0 + 20000), null);                          // Host ist zurück: kein Wechsel
 });
 
+const T = require("../app/tenable.js");
+const tlist = { entries: Array.from({ length: 20 }, (_, i) => ["N" + (i + 1), 100 - i, i + 1]) };
+const startT = (match) => {
+  const room = lobby({ mode: "tenable" }, ["Anna", "Ben"]);
+  return R.applyPatch(room, R.tenableStartPatch(room, T0, tlist, "x", match || null, () => 0));
+};
+const say = (room, uid, name, at) => R.applyPatch(room, { ["round/answers/" + uid]: { name, at } });
+const step = (room, now) => { const p = R.tenableStep(room, tlist, now); return p ? R.applyPatch(room, p) : room; };
+
+t("Tenable-Raum: höchstens zwei Spieler, Modus wird übernommen", () => {
+  const room = lobby({ mode: "tenable" }, ["Anna", "Ben"]);
+  assert.strictEqual(room.settings.mode, "tenable");
+  assert.strictEqual(R.canJoin(room, "x", "Chris").error, "full2");
+});
+
+t("Tenable online: Countdown, dann nur wer dran ist; Treffer gibt weiter", () => {
+  let room = startT();
+  const go = T0 + R.COUNTDOWN_MS;
+  assert.strictEqual(room.state, "tenable");
+  assert.strictEqual(R.phaseFor(room, "h", T0).phase, "countdown");
+  assert.strictEqual(R.phaseFor(room, "h", go).phase, "tenable");
+  assert.deepStrictEqual(R.hostStep(room, go), { type: "tenable" });
+  room = say(room, "p1", "N1", go + 100);                       // nicht dran
+  room = step(room, go + 200);
+  assert.strictEqual(room.round, undefined);
+  assert.strictEqual(R.tenableGame(room, tlist).found.length, 0);
+  room = say(room, "h", "N1", go + 1000);
+  room = step(room, go + 1500);
+  const g = R.tenableGame(room, tlist);
+  assert.strictEqual(g.turn, 1);
+  assert.strictEqual(g.left[0], T.TIME_MS - 1000);              // Absendezeit zählt, nicht die Auswertung
+  assert.strictEqual(room.tenable.note.res, "treffer");
+});
+
+t("Tenable online: Zeitablauf beendet das Spiel, beide bereit = nächstes Spiel, Beginner wechselt", () => {
+  let room = startT();
+  const go = T0 + R.COUNTDOWN_MS;
+  room = step(say(room, "h", "N1", go + 10), go + 20);
+  assert.strictEqual(R.tenableStep(room, tlist, go + 5000), null);
+  room = step(room, go + 20 + T.TIME_MS + R.GRACE_MS + 10);
+  assert.strictEqual(room.state, "tend");
+  assert.strictEqual(room.tenable.winner, 0);
+  assert.deepStrictEqual(room.tenable.match.wins, [1, 0]);
+  assert.strictEqual(room.tenable.match.starter, 1);
+  assert.strictEqual(R.hostStep(room, go), null);
+  room = R.applyPatch(room, { "players/h/ready": true, "players/p1/ready": true });
+  assert.deepStrictEqual(R.hostStep(room, go), { type: "tenableNext" });
+  room = R.applyPatch(room, R.tenableStartPatch(room, go + 400000, tlist, "x", room.tenable.match));
+  assert.strictEqual(room.tenable.game.turn, 1);
+  assert.deepStrictEqual(room.tenable.match.wins, [1, 0]);
+});
+
+t("Tenable online: leere Listen fehlen in der Datenbank, der Stand bleibt lesbar", () => {
+  const room = startT();
+  delete room.tenable.game.found; delete room.tenable.game.misses; delete room.tenable.game.reason; delete room.tenable.game.failed;
+  const g = R.tenableGame(room, tlist);
+  assert.deepStrictEqual([g.found, g.misses, g.reason, g.failed], [[], [], null, null]);
+});
+
 console.log(`\n${n} Tests bestanden`);

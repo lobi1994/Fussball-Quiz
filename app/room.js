@@ -11,10 +11,11 @@
  * { "pfad/im/raum": wert }, wert null = löschen.
  */
 (function (root, factory) {
-  if (typeof module === "object" && module.exports) module.exports = factory(require("./game.js"));
-  else root.Room = factory(root.Game);
-})(typeof self !== "undefined" ? self : this, function (G) {
+  if (typeof module === "object" && module.exports) module.exports = factory(require("./game.js"), require("./tenable.js"));
+  else root.Room = factory(root.Game, root.Tenable);
+})(typeof self !== "undefined" ? self : this, function (G, T) {
   const MAX_PLAYERS = 8;
+  const MODES = ["leben", "punkte", "tenable"];
   const NAME_MAX = 20;
   const COUNTDOWN_MS = 3500;     // 3, 2, 1 nachdem alle "bereit" gedrückt haben
   const STRAGGLER_MS = 30000;    // fehlt nur noch einer: so lange hat er noch
@@ -61,7 +62,7 @@
     return {
       created: now, host: uid, state: "lobby",
       settings: {
-        mode: s.mode === "punkte" ? "punkte" : "leben",
+        mode: MODES.includes(s.mode) ? s.mode : "leben",
         rounds: ROUNDS.includes(s.rounds) ? s.rounds : 10,
         limit: LIMITS.includes(s.limit) ? s.limit : 0,
         diffs: Array.isArray(s.diffs) ? s.diffs : [1, 2, 3],
@@ -77,6 +78,7 @@
     if (room.players && room.players[uid]) return { ok: true, rejoin: true };           // zurück nach Verbindungsabbruch
     if (!validName(name)) return { ok: false, error: "bad_name" };
     if (room.state !== "lobby") return { ok: false, error: "started" };
+    if (room.settings.mode === "tenable" && playerIds(room).length >= 2) return { ok: false, error: "full2" };
     if (playerIds(room).length >= MAX_PLAYERS) return { ok: false, error: "full" };
     const n = name.trim().toLowerCase();
     if (playerIds(room).some(id => room.players[id].name.toLowerCase() === n)) return { ok: false, error: "name_taken" };
@@ -129,12 +131,71 @@
     return { ok: true, patch: { ["round/claims/" + key]: uid, ["round/answers/" + uid]: { name: String(name), at: now } } };
   }
 
+  /* ---------- Fußball Tenable online (zu zweit) ----------
+   * state "tenable" (Spiel läuft) und "tend" (Spiel vorbei). room.tenable = { listId, order[2], match, game, note, winner }.
+   * Wer dran ist, schreibt seine Antwort nach round/answers/<uid>; der Host wertet sie aus und leert "round". */
+  const vals = x => (Array.isArray(x) ? x : x && typeof x === "object" ? Object.values(x) : []);
+
+  /** Spielstand aus der Datenbank (leere Listen und null fehlen dort) in die Form von tenable.js bringen. */
+  function tenableGame(room, list) {
+    const g = room.tenable.game;
+    return { ...g, top: list ? T.top10(list) : [], found: vals(g.found).slice(), misses: vals(g.misses).slice(),
+             left: vals(g.left).slice(), lives: vals(g.lives).slice(), over: !!g.over, reason: g.reason || null,
+             failed: g.failed === undefined ? null : g.failed };
+  }
+  const stored = g => { const { top, ...rest } = g; return rest; };
+
+  /** Neues Spiel; match = bisheriger Stand (null = neues Match mit zufälligem Beginner). */
+  function tenableStartPatch(room, now, list, listId, match, rnd) {
+    const order = activeIds(room).slice(0, 2);
+    const m = match || T.newMatch((rnd || Math.random)() < 0.5 ? 0 : 1);
+    const game = stored(T.create(list, 2, m.starter, now + COUNTDOWN_MS));
+    const patch = { state: "tenable", round: null, result: null, scores: null,
+                    tenable: { listId, order, match: m, game, note: null, winner: null } };
+    for (const id of playerIds(room)) patch["players/" + id + "/ready"] = false;
+    return patch;
+  }
+
+  /** Host: Antwort auswerten bzw. Zeitablauf feststellen. Rückgabe Patch oder null (nichts zu tun). */
+  function tenableStep(room, list, now) {
+    if (room.state !== "tenable") return null;
+    const t = room.tenable, g = tenableGame(room, list), order = vals(t.order);
+    const answers = (room.round && room.round.answers) || null;
+    if (now < g.since) return answers ? { round: null } : null;
+    const a = answers && answers[order[g.turn]];
+    const patch = {};
+    if (a) {
+      const by = g.turn;
+      const res = T.guess(g, String(a.name), Math.min(Math.max(a.at, g.since), now));   // Zeitpunkt des Absendens zählt
+      patch["tenable/note"] = { by, name: String(a.name), res };
+    } else if (!T.tick(g, now - GRACE_MS)) {                       // kurzer Puffer für Antworten, die noch unterwegs sind
+      return answers ? { round: null } : null;
+    }
+    patch.round = null;
+    patch["tenable/game"] = stored(g);
+    if (g.over) {
+      const w = T.winner(g), m = JSON.parse(JSON.stringify(t.match));
+      m.wins = vals(m.wins);
+      patch["tenable/match"] = T.addResult(m, w);
+      patch["tenable/winner"] = w === null ? -1 : w;
+      patch.state = "tend";
+      for (const id of playerIds(room)) patch["players/" + id + "/ready"] = false;
+    }
+    return patch;
+  }
+
   /* ---------- Ablauf, den der Host steuert ---------- */
   /**
    * Was muss der Host jetzt tun? Rückgabe null oder
    *   { type: "startRound" } | { type: "setDeadline", at } | { type: "resolve" }
    */
   function hostStep(room, now) {
+    if (room.state === "tenable") return { type: "tenable" };
+    if (room.state === "tend") {
+      const order = vals(room.tenable.order);
+      return order.length === 2 && order.every(id => room.players[id] && isOnline(room, id) && room.players[id].ready)
+        ? { type: "tenableNext" } : null;
+    }
     if (room.state === "reveal") {
       const act = activeIds(room);
       return act.length >= 2 && act.every(id => room.players[id].ready) ? { type: "startRound" } : null;
@@ -199,6 +260,12 @@
     const r = room.round;
     if (room.state === "lobby") return { phase: "lobby" };
     if (room.state === "over") return { phase: "over" };
+    if (room.state === "tend") return { phase: "tend", ready: !!(room.players[uid] && room.players[uid].ready) };
+    if (room.state === "tenable" && room.tenable) {
+      const since = room.tenable.game.since, first = !vals(room.tenable.game.found).length && !vals(room.tenable.game.misses).length;
+      if (first && now < since) return { phase: "countdown", seconds: Math.ceil((since - now) / 1000) };
+      return { phase: "tenable" };
+    }
     if (room.state === "reveal") return { phase: "reveal", ready: !!(room.players[uid] && room.players[uid].ready) };
     if (room.state === "round" && r) {
       if (now < r.startAt) return { phase: "countdown", seconds: Math.ceil((r.startAt - now) / 1000) };
@@ -215,6 +282,6 @@
   return {
     MAX_PLAYERS, NAME_MAX, COUNTDOWN_MS, STRAGGLER_MS, GRACE_MS, HOST_STALE_MS, hostGone, LIMITS, ROUNDS,
     playerIds, activeIds, pendingIds, claimKey, validName, applyPatch,
-    newRoom, canJoin, joinPatch, startRoundPatch, isOpen, tryAnswer, hostStep, resolvePatch, hostCandidate, phaseFor,
+    MODES, newRoom, canJoin, joinPatch, tenableGame, tenableStartPatch, tenableStep, startRoundPatch, isOpen, tryAnswer, hostStep, resolvePatch, hostCandidate, phaseFor,
   };
 });

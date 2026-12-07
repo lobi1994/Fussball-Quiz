@@ -1,6 +1,6 @@
 /* Online-Modus: Bildschirme und Host-Schleife. Spielregeln: room.js, Netz: net.js, Grundgerüst und Stil: app.js. */
 (function () {
-  const A = window.App, G = window.Game, R = window.Room, N = window.Net;
+  const A = window.App, G = window.Game, R = window.Room, N = window.Net, T = window.Tenable, TU = window.TenableUI;
   const esc = A.esc;
   let room = null, off = null, hostTimer = null, tickTimer = null;
   let curKey = null, renderToken = 0, busy = false, myName = "", qrOpen = false, lastScored = null;
@@ -74,6 +74,7 @@
     room = r;
     takeoverCheck();
     render();
+    if (room && room.state === "tenable" && room.host === me() && room.round) hostTick();   // Antwort sofort auswerten
   }
 
   /* ---------- Host: steuert den Ablauf ---------- */
@@ -82,7 +83,17 @@
     const pool = G.filterLists(A.active(), vals(s.diffs), vals(s.comps));
     return G.pickList(pool, used, last && last.meta);
   }
+  /** Neues Tenable-Spiel; match = bisheriger Stand oder null (neues Match). */
+  async function startTenable(match) {
+    const r = await TU.draw(vals(room.settings.diffs), vals(room.settings.comps), used, last && last.meta);
+    if (!r) return false;
+    last = { meta: r.meta };
+    const m = match && { wins: vals(match.wins), draws: match.draws, played: match.played, starter: match.starter };
+    await N.update(R.tenableStartPatch(room, N.now(), r.list, r.meta.id, m || null));
+    return true;
+  }
   async function startRound() {
+    if (room.settings.mode === "tenable") return startTenable(null);
     const meta = pickList();
     if (!meta) return false;
     const list = await A.loadList(meta.id);
@@ -105,14 +116,22 @@
     if (!step) return;
     busy = true;
     try {
-      if (step.type === "startRound") await startRound();
+      if (step.type === "tenable") {
+        const patch = R.tenableStep(room, await TU.listById(room.tenable.listId), N.now());
+        if (patch) await N.update(patch);
+      }
+      else if (step.type === "tenableNext") {
+        const m = room.tenable.match, wins = vals(m.wins);
+        await startTenable(T.matchOver({ wins, played: m.played }) ? null : m);
+      }
+      else if (step.type === "startRound") await startRound();
       else if (step.type === "setDeadline") await N.update({ "round/deadline": step.at });
       else if (step.type === "resolve") await N.update(R.resolvePatch(room, await A.loadList(room.round.listId)));
     } catch (e) { /* nächster Takt versucht es erneut */ } finally { busy = false; }
   }
 
   /* ---------- Anzeige ---------- */
-  const keyOf = ph => ph.phase + ":" + (room.round ? room.round.n : 0) + (ph.phase === "waiting" && ph.closed ? "c" : "");
+  const keyOf = ph => ph.phase + ":" + (room.tenable && room.settings.mode === "tenable" ? "t" + room.tenable.match.played : room.round ? room.round.n : 0) + (ph.phase === "waiting" && ph.closed ? "c" : "");
   function show(key, markup, bind) {
     const same = key === curKey; curKey = key;
     A.html(markup, same ? "#keep" : undefined);
@@ -132,8 +151,14 @@
     switch (ph.phase) {
       case "lobby": renderToken++; return show("lobby", lobbyHtml(), bindLobby);
       case "countdown":
-        if (key !== curKey) { renderToken++; show(key, countdownHtml(), null); A.loadList(room.round.listId).catch(() => {}); }
+        if (key !== curKey) {
+          renderToken++;
+          if (room.state === "tenable") { show(key, tCountdownHtml(), bindLeave); TU.listById(room.tenable.listId).catch(() => {}); }
+          else { show(key, countdownHtml(), null); A.loadList(room.round.listId).catch(() => {}); }
+        }
         return;
+      case "tenable": if (key !== curKey) showTenable(key); else updateTenable(); return;
+      case "tend": return void showTenableEnd(key, ph);
       case "input": if (key !== curKey) showAsync(key, inputHtml, bindInput); return;
       case "waiting": case "watching": return void showAsync(key, waitHtml(ph), bindLeave);
       case "reveal": case "over": if (ph.phase === "over") recordOnce(); return void showAsync(key, revealHtml(ph), bindReveal);
@@ -154,7 +179,8 @@
     if (!room) return;
     const now = N.now(), ph = R.phaseFor(room, me(), now);
     if (ph.phase === "countdown") { const c = document.getElementById("count"); if (c) c.textContent = String(Math.min(3, ph.seconds)); }
-    if (keyOf(ph) !== curKey && ["countdown", "input", "waiting", "watching"].includes(ph.phase)) render();
+    if (keyOf(ph) !== curKey && ["countdown", "input", "waiting", "watching", "tenable"].includes(ph.phase)) render();
+    if (ph.phase === "tenable" && tList) tClocks();
     const bar = document.getElementById("tbar");
     if (bar) {
       const r = room.round, left = ph.left;
@@ -182,7 +208,8 @@
       <details><summary class="muted">Hinweise zur Wertung</summary><p class="muted small-text">${esc(list.note)}</p></details></div>`;
   const timerBar = `<div class="timer" id="tbar" role="timer" aria-label="Verbleibende Zeit" hidden><div class="bar"></div><span></span></div>`;
   const leaveBtn = `<button class="btn ghost" id="leave">Raum verlassen</button>`;
-  const modeText = () => room.settings.mode === "leben" ? `Leben (${G.LIVES})` : `Punkte (${room.settings.rounds} Runden)`;
+  const MODE_LABEL = { leben: "Leben", punkte: "Punkte", tenable: "Tenable" };
+  const modeText = () => room.settings.mode === "leben" ? `Leben (${G.LIVES})` : room.settings.mode === "tenable" ? "Tenable, Best of 7" : `Punkte (${room.settings.rounds} Runden)`;
   const limitText = () => room.settings.limit ? room.settings.limit + " s pro Runde" : "ohne Zeitlimit";
 
   /* ---------- Lobby ---------- */
@@ -190,26 +217,36 @@
     const ids = R.playerIds(room), host = room.host === me();
     const s = room.settings, n = G.filterLists(A.active(), vals(s.diffs), vals(s.comps)).length;
     const onlineCount = ids.filter(id => room.players[id].online !== false).length;
+    const tenable = s.mode === "tenable";
+    const problem = tenable && (onlineCount !== 2 || ids.length !== 2) ? "Tenable geht genau zu zweit."
+      : onlineCount < 2 ? "Mindestens 2 Spieler nötig." : n ? "" : "Keine Rangliste passt zur Auswahl.";
     return `<header class="hero"><h1 class="wordmark" data-focus>Raum ${esc(N.code())}</h1></header>
       <section class="panel center"><div class="label">Raumcode</div><div class="roomcode" aria-label="Raumcode ${esc(N.code().split("").join(" "))}">${esc(N.code())}</div>
         <div class="row two"><button class="btn ghost" id="share">Link teilen</button><button class="btn ghost" id="qrbtn" aria-expanded="${qrOpen}">QR-Code</button></div>
         <div class="qrbox" id="qrbox" ${qrOpen ? "" : "hidden"}></div>
         <button class="textbtn" id="copy">Code kopieren</button>
         <p class="muted small-text" id="shared" role="status"></p></section>
+      ${host ? `<section class="panel" aria-labelledby="h-md"><h2 class="label" id="h-md">Modus</h2>
+        <div class="seg" role="group" aria-label="Modus">${R.MODES.map(m => `<button data-rmode="${m}" aria-pressed="${s.mode === m}">${MODE_LABEL[m]}</button>`).join("")}</div>
+        ${s.mode === "punkte" ? `<h3 class="label sub">Runden</h3><div class="seg" role="group" aria-label="Runden">${R.ROUNDS.map(r => `<button data-rrounds="${r}" aria-pressed="${s.rounds === r}">${r}</button>`).join("")}</div>` : ""}</section>` : ""}
       <section class="panel" aria-labelledby="h-pl"><h2 class="label" id="h-pl">Spieler (${ids.length} von ${R.MAX_PLAYERS})</h2>
         <ul class="plist">${ids.map(id => `<li><span class="dot ${room.players[id].online !== false ? "on" : ""}" aria-hidden="true"></span>${esc(nm(id))}${id === room.host ? ' <span class="tag">Host</span>' : ""}${id === me() ? ' <span class="muted">(du)</span>' : ""}${room.players[id].online === false ? ' <span class="muted">offline</span>' : ""}</li>`).join("")}</ul></section>
       <section class="panel" aria-labelledby="h-how"><h2 class="label" id="h-how">So geht's</h2>
-        <ol class="small-text steps">
+        ${tenable ? `<ol class="small-text steps">
+          <li>Zu zweit: Findet 10 richtige Antworten, meist die Top 10 einer Rangliste.</li>
+          <li>Jeder hat 3 Minuten und 3 Leben. Erst ein richtiger Name gibt den Zug weiter.</li>
+          <li>Ist bei einem die Zeit oder das letzte Leben weg, gewinnt, wer mehr Namen hat. Best of 7.</li>
+        </ol>` : `<ol class="small-text steps">
           <li>Jede Runde nennt die App eine Rangliste und einen Platz, zum Beispiel „Platz 37“.</li>
           <li>Alle tippen gleichzeitig und verdeckt einen Spieler, Verein oder eine Nation, die dort stehen könnte.</li>
           <li>${room.settings.mode === "punkte" ? "Der Abstand zum gesuchten Platz in Wertstufen gibt Punkte (gleicher Wert = 0). Nicht in der Liste oder keine Antwort: Länge der Liste + 1 Punkte. Wer am Ende die wenigsten hat, gewinnt." : "Wer am weitesten daneben liegt, verliert ein Leben. Wer nichts nennt oder nicht in der Liste steht, verliert immer. Wer zuletzt noch Leben hat, gewinnt."}</li>
-        </ol></section>
+        </ol>`}</section>
       <section class="panel"><h2 class="label">Einstellungen</h2>
-        <p class="small-text" style="margin:0">Modus: ${esc(modeText())} · Zeitlimit: ${esc(limitText())}<br>${n} Ranglisten passen zur Auswahl</p>
+        <p class="small-text" style="margin:0">Modus: ${esc(modeText())}${tenable ? "" : " · Zeitlimit: " + esc(limitText())}<br>${n} Ranglisten passen zur Auswahl</p>
         ${navigator.wakeLock ? "" : '<p class="muted small-text" style="margin:10px 0 0">Tipp: Dieses Gerät kann den Bildschirm nicht selbst wach halten. Lass es während des Spiels entsperrt, sonst kann die Runde stocken.</p>'}</section>
       <div class="actionbar">
-        ${host ? `<p class="warn" id="warn" role="alert">${onlineCount < 2 ? "Mindestens 2 Spieler nötig." : n ? "" : "Keine Rangliste passt zur Auswahl."}</p>
-          <button class="btn" id="startgame" ${onlineCount < 2 || !n ? "disabled" : ""}>Spiel starten</button>`
+        ${host ? `<p class="warn" id="warn" role="alert">${problem}</p>
+          <button class="btn" id="startgame" ${problem ? "disabled" : ""}>Spiel starten</button>`
           : `<p class="muted center small-text">Warte, bis ${esc(nm(room.host))} das Spiel startet …</p>`}
         ${leaveBtn}</div>`;
   }
@@ -226,6 +263,8 @@
     const drawQr = () => A.qrInto(box, link).catch(() => { box.textContent = "QR-Code konnte nicht erstellt werden."; });
     if (qrOpen) drawQr();
     qb.onclick = () => { qrOpen = !qrOpen; box.hidden = !qrOpen; qb.setAttribute("aria-expanded", String(qrOpen)); if (qrOpen) drawQr(); };
+    document.querySelectorAll("[data-rmode]").forEach(b => b.onclick = () => N.update({ "settings/mode": b.dataset.rmode }).catch(() => say("Ändern fehlgeschlagen.")));
+    document.querySelectorAll("[data-rrounds]").forEach(b => b.onclick = () => N.update({ "settings/rounds": +b.dataset.rrounds }).catch(() => say("Ändern fehlgeschlagen.")));
     const st = document.getElementById("startgame");
     if (st) st.onclick = async () => {
       st.disabled = true;
@@ -294,6 +333,103 @@
       if (!chosen && hits.length) { chosen = hits[0]; q.value = chosen; ok.disabled = false; draw(); }
       submit();
     });
+  }
+
+  /* ---------- Fußball Tenable online ---------- */
+  let tList = null;                                     // geladene Liste des laufenden Spiels
+  const tOrder = () => vals(room.tenable.order);
+  const tNames = () => tOrder().map(nm);
+  const tCountdownHtml = () => {
+    const m = room.tenable.match;
+    return `<div class="countdown"><div class="muted">Spiel ${m.played + 1} von ${T.GAMES} · Stand ${vals(m.wins).join(" : ")}</div>
+      <h2 data-focus>${esc(tNames()[room.tenable.game.turn])} fängt an</h2>
+      <div class="count pop" id="count" role="timer" aria-live="assertive" aria-atomic="true">${Math.min(3, R.phaseFor(room, me(), N.now()).seconds || 3)}</div></div>
+      <div class="actionbar">${leaveBtn}</div>`;
+  };
+  async function showTenable(key) {
+    const token = ++renderToken;
+    const list = await TU.listById(room.tenable.listId);
+    if (token !== renderToken || !room || room.state !== "tenable") return;
+    tList = list; curKey = key;
+    A.html(`<div class="inputscreen tenable">
+      <div class="tplayers" id="tp"></div>
+      <p class="qtext">${esc(list.question)}</p>
+      <label class="who" for="q" id="who"></label>
+      <input type="search" id="q" name="rq-suche" aria-controls="sugg" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" enterkeyhint="done" inputmode="text" data-lpignore="true" data-form-type="other">
+      <p class="warn" id="warn" role="alert"></p>
+      <ul class="sugg" id="sugg" aria-label="Vorschläge"></ul>
+      <ol class="tboard" id="board"></ol>
+      <button class="textbtn" id="leave">Raum verlassen</button></div>`);
+    A.fit();
+    const q = document.getElementById("q"), sugg = document.getElementById("sugg"), screen = document.querySelector(".tenable");
+    let hits = [];
+    const clear = () => { q.value = ""; hits = []; sugg.innerHTML = ""; screen.classList.remove("typing"); };
+    const submit = async name => {
+      if (!myTurn()) return;
+      clear();
+      try { await N.guess(name); }
+      catch (e) { const w = document.getElementById("warn"); if (w) w.textContent = "Senden fehlgeschlagen. Bitte noch einmal."; }
+    };
+    q.addEventListener("input", () => {
+      hits = TU.suggestions(list, q.value);
+      screen.classList.toggle("typing", !!q.value.trim());
+      sugg.innerHTML = hits.map(n => `<li><button data-n="${esc(n)}">${esc(n)}</button></li>`).join("");
+      sugg.querySelectorAll("button").forEach(b => b.onclick = () => submit(b.dataset.n));
+    });
+    q.addEventListener("keydown", e => { if (e.key === "Enter") { e.preventDefault(); if (hits.length === 1) submit(hits[0]); } });
+    bindLeave();
+    updateTenable();
+    if (myTurn()) q.focus();
+  }
+  const myTurn = () => !!room && room.state === "tenable" && tOrder()[room.tenable.game.turn] === me();
+  function noteText(note) {
+    if (!note) return "";
+    const who = tNames()[note.by];
+    return note.res === "treffer" ? `${who}: „${note.name}“ ist richtig.`
+      : note.res === "falsch" ? `${who}: „${note.name}“ ${tList.set ? "passt nicht" : "ist nicht in den Top 10"}. Ein Leben weg.`
+      : note.res === "doppelt" ? `„${note.name}“ wurde schon genannt.` : "";
+  }
+  function updateTenable() {
+    if (!tList || !document.getElementById("tp")) return;
+    const g = R.tenableGame(room, tList), mine = myTurn(), q = document.getElementById("q");
+    document.getElementById("tp").innerHTML = TU.playersHtml(tNames(), g, true, N.now());
+    document.getElementById("board").innerHTML = TU.boardHtml(tList, g);
+    document.getElementById("who").textContent = mine ? `Du bist dran. ${tList.ask}` : `${tNames()[g.turn]} ist dran …`;
+    q.placeholder = mine ? "Tippen zum Suchen …" : "Warten …";
+    const was = q.disabled;
+    q.disabled = !mine;
+    if (!mine) { q.value = ""; document.getElementById("sugg").innerHTML = ""; document.querySelector(".tenable").classList.remove("typing"); }
+    else if (was) q.focus();
+    const w = document.getElementById("warn"), note = room.tenable.note;
+    w.textContent = noteText(note);
+    w.classList.toggle("good", !!note && note.res === "treffer");
+  }
+  function tClocks() {
+    const g = R.tenableGame(room, tList), now = N.now();
+    document.querySelectorAll("[data-clk]").forEach(el => {
+      const ms = T.remaining(g, +el.dataset.clk, now);
+      el.textContent = T.clock(ms);
+      el.classList.toggle("low", ms <= 20000);
+    });
+  }
+  async function showTenableEnd(key, ph) {
+    const token = ++renderToken;
+    const list = await TU.listById(room.tenable.listId);
+    if (token !== renderToken || !room || room.state !== "tend") return;
+    tList = null;
+    const t = room.tenable, g = R.tenableGame(room, list), names = tNames(), wins = vals(t.match.wins);
+    const done = T.matchOver({ wins, played: t.match.played }), mw = T.matchWinner({ wins }), counts = T.counts(g);
+    const title = done ? (mw === null ? "Unentschieden" : `${names[mw]} gewinnt das Match`) : t.winner < 0 ? "Unentschieden" : `${names[t.winner]} gewinnt`;
+    const same = key === curKey; curKey = key;
+    const ready = tOrder().map(id => !!(room.players[id] && room.players[id].ready));
+    A.html(`<section class="finale"><div class="label">${done ? "Match vorbei" : "Spiel vorbei"}</div>
+        <h2 class="winner" data-focus>${esc(title)}</h2>
+        <p class="muted">${esc(TU.REASON[g.reason])}${g.failed === null ? "" : " bei " + esc(names[g.failed])} · ${counts[0]} : ${counts[1]} Namen · Stand ${wins.join(" : ")}</p></section>
+      ${TU.solutionHtml(list, g, names)}
+      <div class="actionbar"><div class="readyrow">${names.map((n, i) => `<span class="chipmini ${ready[i] ? "yes" : ""}">${ready[i] ? "✓" : "…"} ${esc(n)}</span>`).join("")}</div>
+        ${tOrder().includes(me()) ? `<button class="btn" id="ready" ${ph.ready ? "disabled" : ""}>${ph.ready ? "Warte auf den anderen …" : done ? "Neues Match" : "Bereit für das nächste Spiel"}</button>` : ""}
+        ${room.host === me() ? '<button class="btn ghost" id="again">Zur Lobby (Modus ändern)</button>' : ""}${leaveBtn}</div>`, same ? "#ready" : undefined);
+    bindReveal();
   }
 
   /* ---------- Warten ---------- */
@@ -373,7 +509,7 @@
     const sr = document.getElementById("share-res"); if (sr) sr.onclick = () => A.shareResult(shareTxt, shareCard);
     const ag = document.getElementById("again");
     if (ag) ag.onclick = () => {
-      const patch = { state: "lobby", round: null, result: null, scores: null };
+      const patch = { state: "lobby", round: null, result: null, scores: null, tenable: null };
       for (const id of R.playerIds(room)) patch["players/" + id + "/ready"] = false;
       used.clear(); last = null; N.update(patch);
     };
