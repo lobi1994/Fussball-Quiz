@@ -1,6 +1,6 @@
 /* Oberfläche: Ein Handy wird reihum weitergegeben, Eingaben bleiben verdeckt. */
 (() => {
-  const VERSION = "0.11.1";
+  const VERSION = "0.12.0";
   const BUILD = "__BUILD__";   // wird beim Veröffentlichen durch die Commit-Kennung ersetzt (siehe .github/workflows/pages.yml)
   const buildLabel = BUILD.startsWith("__") ? "lokal" : BUILD;
   const G = window.Game;
@@ -17,7 +17,7 @@
 
   const S = {
     index: [], names: null, cache: {}, disabled: new Set(),
-    adjustOpen: false, onlineOpen: false,
+    adjustOpen: false, onlineOpen: false, infoOpen: false,
     cfg: { players: ["", ""], diffs: [1, 2, 3], comps: COMPS.map(c => c[0]), mode: "leben", rounds: 10, limit: 0 },
     players: [], mode: "leben", rounds: 10, lives: {}, totals: {}, roundNo: 0, used: new Set(), round: null,
   };
@@ -104,17 +104,65 @@
   function setup(keep) {
     const c = S.cfg;
     const solo = namedPlayers().length === 1;
-    if (solo) c.mode = "punkte";   // Leben-Modus braucht Gegner
+    if (solo && c.mode === "leben" && !S.onlineOpen) c.mode = "punkte";   // Leben-Modus braucht Gegner
     const eligible = G.filterLists(active(), c.diffs, c.comps);
     const nm = namedPlayers(), dup = hasDup(nm);
     const adjSummary = `${eligible.length} Ranglisten · ${c.comps.length === COMPS.length ? "alle Wettbewerbe" : `${c.comps.length} von ${COMPS.length} Wettbewerben`} · ${c.diffs.length === DIFFS.length ? "alle Stufen" : c.diffs.length ? "Stufe " + [...c.diffs].sort().join(", ") : "keine Stufe"}`;
+    const online = S.onlineOpen, tenable = c.mode === "tenable";
+    const tooMany = tenable && !online && nm.length > 2;
+    const info = { leben: `${G.LIVES} Leben. Wer am weitesten vom gesuchten Platz weg ist, verliert eins. Wer nichts nennt oder nicht in der Liste steht, verliert immer. Wer zuletzt übrig ist, gewinnt.`,
+      punkte: "Der Abstand zum gesuchten Platz sind deine Punkte. Gezählt werden Wertstufen: Gleicher Wert wie der gesuchte Platz = 0, jeder andere Wert dazwischen zählt 1. Nicht in der Liste oder keine Antwort kostet die Länge der Liste + 1. Wer am Ende die wenigsten Punkte hat, gewinnt.",
+      tenable: "Finde 10 richtige Antworten, meist die Top 10 einer Rangliste. Allein: 3 Minuten und 3 Leben. Zu zweit mit zwei Uhren: erst ein richtiger Name gibt den Zug weiter. Ist bei einem die Zeit oder das letzte Leben weg, gewinnt, wer mehr Namen hat. Best of 7." }[c.mode];
+    const filtered = c.comps.length !== COMPS.length || c.diffs.length !== DIFFS.length || c.limit;
     html(`
       <header class="hero">
         ${logoSvg(60)}
         <h1 class="wordmark">Fußball-Quiz</h1>
-        <p class="tagline">Wer liegt am nächsten am gesuchten Platz?</p>
       </header>
 
+      <div class="topbar">
+        <div class="seg" role="group" aria-label="Spielort">
+          <button data-where="off" aria-pressed="${!online}">Offline</button>
+          <button data-where="on" aria-pressed="${online}">Online</button>
+        </div>
+        <button class="iconbtn${filtered ? " set" : ""}" id="filter" aria-expanded="${S.adjustOpen}" aria-label="Filter: ${esc(adjSummary)}">
+          <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M4 5h16l-6 7v6l-4 2v-8z"/></svg></button>
+      </div>
+
+      <section class="panel" id="filterbox" aria-label="Filter" ${S.adjustOpen ? "" : "hidden"}>
+        <p class="muted small-text" style="margin:0">${adjSummary}</p>
+        <h3 class="label sub">Schwierigkeit</h3>
+        <div class="chips">${DIFFS.map(([d, l]) => `<button class="chip" data-diff="${d}" aria-pressed="${c.diffs.includes(d)}">${l}</button>`).join("")}</div>
+        <div class="sectionhead"><h3 class="label sub">Wettbewerbe</h3>
+          <div class="row"><button class="small" data-all="1">Alle</button><button class="small" data-all="0">Keine</button></div></div>
+        <div class="chips">${COMPS.map(([k, l]) => `<button class="chip" data-comp="${k}" aria-pressed="${c.comps.includes(k)}">${l}</button>`).join("")}</div>
+        <h3 class="label sub">Zeitlimit pro Runde <span class="soon">nur online</span></h3>
+        <div class="chips">${LIMITS.map(l => `<button class="chip" data-limit="${l}" aria-pressed="${c.limit === l}">${l ? l + "&nbsp;s" : "Ohne"}</button>`).join("")}</div>
+        <p class="muted small-text">Auch ohne Limit: Haben alle bis auf einen geantwortet, hat der Letzte 30 Sekunden. Für Tenable gelten feste 3 Minuten.</p>
+      </section>
+
+      <div class="modehead"><h2 class="label" id="h-mode">Modus</h2>
+        <button class="infobtn" id="info" aria-expanded="${!!S.infoOpen}" aria-controls="infobox" aria-label="Erklärung zum Modus">i</button></div>
+      <p class="notice" id="infobox" ${S.infoOpen ? "" : "hidden"}>${info}</p>
+      <div class="tiles" role="group" aria-labelledby="h-mode">
+        ${[["leben", "Leben", HEART], ["punkte", "Punkte", "M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18zm0 5a4 4 0 1 0 0 8 4 4 0 0 0 0-8z"],
+           ["tenable", "Tenable", "M5 6h2M5 12h2M5 18h2M11 6h8M11 12h8M11 18h8"]].map(([k, l, d]) => `
+          <button class="tile" data-mode="${k}" aria-pressed="${c.mode === k}" ${k === "leben" && solo && !online ? "disabled" : ""}>
+            <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="${d}"/></svg>${l}</button>`).join("")}
+      </div>
+      ${c.mode === "punkte" ? `<h3 class="label sub">Runden</h3><div class="seg" role="group" aria-label="Runden">${ROUNDS.map(n => `<button data-rounds="${n}" aria-pressed="${c.rounds === n}">${n}</button>`).join("")}</div>` : ""}
+
+      ${online ? `
+      <section class="panel" aria-labelledby="h-online">
+        <h2 class="label" id="h-online">Dein Name</h2>
+        <input id="on-name" type="text" maxlength="20" value="${esc(savedName() || namedPlayers()[0] || "")}" aria-label="Dein Name" placeholder="z. B. Anna …" autocomplete="off" autocorrect="off" spellcheck="false" enterkeyhint="done" data-lpignore="true" data-form-type="other">
+        <h3 class="label sub">Raum beitreten</h3>
+        <div class="row two" style="margin-top:0">
+          <input id="on-code" type="text" placeholder="Raumcode" aria-label="Raumcode" maxlength="4" autocomplete="off" autocorrect="off" autocapitalize="characters" spellcheck="false" data-lpignore="true" data-form-type="other">
+          <button class="btn ghost" id="on-join">Beitreten</button>
+        </div>
+        ${tenable ? '<p class="muted small-text" style="margin-bottom:0">Tenable online geht zu zweit.</p>' : ""}
+      </section>` : `
       <section class="panel" aria-labelledby="h-players">
         <h2 class="label" id="h-players">Spieler</h2>
         <div id="players">${c.players.map((p, i) => `
@@ -125,54 +173,8 @@
           </div>`).join("")}
         </div>
         ${c.players.length < 8 ? `<button class="textbtn" id="add">+ Spieler hinzufügen</button>` : ""}
-        <p class="muted small-text" id="solo-hint">${solo ? "Ein Spieler = Einzelspiel (Punkte-Modus)." : ""}</p>
-      </section>
-
-      <section class="panel" aria-labelledby="h-mode">
-        <h2 class="label" id="h-mode">Modus</h2>
-        <div class="seg" role="group" aria-label="Modus">
-          <button data-mode="leben" aria-pressed="${c.mode === "leben"}" ${solo ? "disabled" : ""}>Leben</button>
-          <button data-mode="punkte" aria-pressed="${c.mode === "punkte"}">Punkte</button>
-        </div>
-        <p class="muted small-text">${c.mode === "leben"
-          ? `${G.LIVES} Leben. Wer am weitesten vom gesuchten Platz weg ist, verliert eins. Wer zuletzt übrig ist, gewinnt.`
-          : "Der Abstand zum gesuchten Platz sind deine Punkte. Gezählt werden Wertstufen: Wer denselben Wert hat wie der gesuchte Platz, bekommt 0, jeder andere Wert dazwischen zählt 1; nicht in der Liste oder keine Antwort kostet die Länge der Liste + 1 (Platz 15 bei gesuchtem Platz 9 = 6 Punkte, wenn jeder Platz einen eigenen Wert hat). Wer nach allen Runden die wenigsten hat, gewinnt."}</p>
-        ${c.mode === "punkte" ? `<h3 class="label sub">Runden</h3><div class="seg" role="group" aria-label="Runden">${ROUNDS.map(n => `<button data-rounds="${n}" aria-pressed="${c.rounds === n}">${n}</button>`).join("")}</div>` : ""}
-      </section>
-
-      <details class="panel adjust" ${S.adjustOpen ? "open" : ""}>
-        <summary><span class="sumtext"><strong>Spiel anpassen</strong><span class="muted small-text">${adjSummary}</span></span></summary>
-        <h3 class="label sub">Schwierigkeit</h3>
-        <div class="chips">${DIFFS.map(([d, l]) => `<button class="chip" data-diff="${d}" aria-pressed="${c.diffs.includes(d)}">${l}</button>`).join("")}</div>
-        <div class="sectionhead"><h3 class="label sub">Wettbewerbe</h3>
-          <div class="row"><button class="small" data-all="1">Alle</button><button class="small" data-all="0">Keine</button></div></div>
-        <div class="chips">${COMPS.map(([k, l]) => `<button class="chip" data-comp="${k}" aria-pressed="${c.comps.includes(k)}">${l}</button>`).join("")}</div>
-        <h3 class="label sub">Zeitlimit pro Runde <span class="soon">nur online</span></h3>
-        <div class="chips">${LIMITS.map(l => `<button class="chip" data-limit="${l}" aria-pressed="${c.limit === l}">${l ? l + "&nbsp;s" : "Ohne"}</button>`).join("")}</div>
-        <p class="muted small-text">Auch ohne Limit: Haben alle bis auf einen geantwortet, hat der Letzte 30 Sekunden.
-          Wer nicht rechtzeitig antwortet, zählt als „nicht in der Liste“.</p>
-      </details>
-
-      <details class="panel online" ${S.onlineOpen ? "open" : ""}>
-        <summary><span class="sumtext"><strong>Online mit Freunden</strong><span class="muted small-text">Jeder auf dem eigenen Handy, von überall</span></span></summary>
-        <label class="label sub" for="on-name">Dein Name</label>
-        <input id="on-name" type="text" maxlength="20" value="${esc(savedName())}" placeholder="z. B. Anna …" autocomplete="off" autocorrect="off" spellcheck="false" enterkeyhint="done" data-lpignore="true" data-form-type="other">
-        <p class="muted small-text">Modus, Runden, Schwierigkeit, Wettbewerbe und Zeitlimit übernimmt der Raum von deinen Einstellungen oben.</p>
-        <button class="btn" id="on-create">Raum erstellen</button>
-        <div class="row two">
-          <input id="on-code" type="text" placeholder="Raumcode" aria-label="Raumcode" maxlength="4" autocomplete="off" autocorrect="off" autocapitalize="characters" spellcheck="false" data-lpignore="true" data-form-type="other">
-          <button class="btn ghost" id="on-join">Beitreten</button>
-        </div>
-        <p class="warn" id="on-warn" role="alert"></p>
-        <a class="linkbtn" href="?vorschau=lobby">Layout-Vorschau ansehen</a>
-      </details>
-
-      <section class="panel" aria-labelledby="h-tenable">
-        <h2 class="label" id="h-tenable">Fußball Tenable <span class="soon">Test</span></h2>
-        <p class="muted small-text">Finde die Top 10 einer Rangliste. 1 Spieler: 3 Minuten, 3 Leben. 2 Spieler: Duell mit zwei Uhren an einem Handy, Best of 7. Nimmt die Namen von oben.</p>
-        <button class="btn ghost" id="tenable" ${nm.length < 1 || nm.length > 2 || dup ? "disabled" : ""}>Tenable starten</button>
-        <p class="muted small-text" id="tenable-hint">${nm.length > 2 ? "Tenable geht nur zu zweit oder allein." : ""}</p>
-      </section>
+        <p class="muted small-text" id="solo-hint">${solo ? "Ein Spieler = Einzelspiel." : ""}</p>
+      </section>`}
 
       <div class="row two pair">
         <button class="btn ghost" id="open-board">Bestenliste</button>
@@ -180,19 +182,18 @@
       </div>
 
       <div class="actionbar">
-        <p class="warn" id="warn" role="alert">${startHint(nm, dup, eligible.length)}</p>
-        <button class="btn" id="start" ${nm.length < 1 || dup || !eligible.length ? "disabled" : ""}>Spiel starten</button>
+        ${online ? `<p class="warn" id="on-warn" role="alert"></p><button class="btn" id="on-create">Raum erstellen</button>`
+          : `<p class="warn" id="warn" role="alert">${tooMany ? "Tenable geht nur allein oder zu zweit." : startHint(nm, dup, eligible.length)}</p>
+        <button class="btn" id="start" ${nm.length < 1 || dup || !eligible.length || tooMany ? "disabled" : ""}>Spiel starten</button>`}
       </div>
       ${sourcesBlock()}
       ${privacyBlock()}
       <p class="muted small-text center versionline">Version ${VERSION} · Build ${esc(buildLabel)}</p>`, keep);
-    const adj = root.querySelector("details.adjust");
-    adj.addEventListener("toggle", () => { S.adjustOpen = adj.open; });
-    const onl = root.querySelector("details.online");
-    onl.addEventListener("toggle", () => { S.onlineOpen = onl.open; });
+    root.querySelector("#filter").onclick = () => { S.adjustOpen = !S.adjustOpen; setup("#filter"); };
+    root.querySelector("#info").onclick = () => { S.infoOpen = !S.infoOpen; setup("#info"); };
+    root.querySelectorAll("[data-where]").forEach(b => b.onclick = () => { S.onlineOpen = b.dataset.where === "on"; setup(`[data-where="${b.dataset.where}"]`); });
     root.querySelectorAll("[data-limit]").forEach(b => b.onclick = () => { c.limit = +b.dataset.limit; setup(`[data-limit="${b.dataset.limit}"]`); });
-    bindOnline();
-    root.querySelector("#tenable").onclick = () => window.TenableUI.start(namedPlayers());
+    if (online) bindOnline();
     root.querySelector("#open-board").onclick = () => boardScreen();
     root.querySelector("#open-share").onclick = shareScreen;
 
@@ -203,10 +204,9 @@
       const n2 = namedPlayers(), d = hasDup(n2);
       if ((n2.length === 1) !== wasSolo) { const pos = inp.selectionStart, i = inp.dataset.i; setup(`input[data-i="${i}"]`);
         const again = root.querySelector(`input[data-i="${i}"]`); again.focus(); again.setSelectionRange(pos, pos); return; }
-      root.querySelector("#start").disabled = n2.length < 1 || d || !eligible.length;
-      root.querySelector("#warn").textContent = startHint(n2, d, eligible.length);
-      root.querySelector("#tenable").disabled = n2.length < 1 || n2.length > 2 || d;
-      root.querySelector("#tenable-hint").textContent = n2.length > 2 ? "Tenable geht nur zu zweit oder allein." : "";
+      const many = c.mode === "tenable" && n2.length > 2;
+      root.querySelector("#start").disabled = n2.length < 1 || d || !eligible.length || many;
+      root.querySelector("#warn").textContent = many ? "Tenable geht nur allein oder zu zweit." : startHint(n2, d, eligible.length);
     }));
     root.querySelectorAll("[data-del]").forEach(b => b.onclick = () => { c.players.splice(+b.dataset.del, 1); savePlayers(); setup("#add"); });
     const add = root.querySelector("#add"); if (add) add.onclick = () => { c.players.push(""); setup(`input[data-i="${c.players.length - 1}"]`); };
@@ -217,7 +217,7 @@
     root.querySelectorAll("[data-comp]").forEach(b => b.onclick = () => { toggle(c.comps, b.dataset.comp); setup(`[data-comp="${b.dataset.comp}"]`); });
     root.querySelectorAll("[data-all]").forEach(b => b.onclick = () => {
       c.comps = b.dataset.all === "1" ? COMPS.map(x => x[0]) : []; setup(`[data-all="${b.dataset.all}"]`); });
-    root.querySelector("#start").onclick = startGame;
+    const st = root.querySelector("#start"); if (st) st.onclick = startGame;   // online gibt es stattdessen "Raum erstellen"
   }
 
   /** Quellen und Lizenzen aller Ranglisten (Namensnennung für CC-BY-SA/ODbL-Daten). */
@@ -375,6 +375,7 @@
   }
 
   function startGame() {
+    if (S.cfg.mode === "tenable") return window.TenableUI.start(namedPlayers());
     S.players = namedPlayers().map((name, i) => ({ id: "p" + (i + 1), name }));
     S.mode = S.players.length === 1 ? "punkte" : S.cfg.mode;
     S.rounds = S.cfg.rounds;
