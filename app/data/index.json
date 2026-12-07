@@ -1000,7 +1000,7 @@
   "question": "Welcher Verein hat in der Champions League (Saisons 2011/12–2025/26) die meisten Tore erzielt?",
   "note": "Nur Gruppenphase und K.-o.-Runde, ohne Qualifikation. Spiele nach Verlängerung zählen mit dem Endstand, ein Elfmeterschießen gilt als Unentschieden.",
   "source": "openfootball/champions-league (gemeinfrei)",
-  "length": 116
+  "length": 108
  },
  {
   "id": "cl-siege",
@@ -1015,7 +1015,7 @@
   "question": "Welcher Verein hat in der Champions League (Saisons 2011/12–2025/26) die meisten Spiele gewonnen?",
   "note": "Nur Gruppenphase und K.-o.-Runde, ohne Qualifikation. Spiele nach Verlängerung zählen mit dem Endstand, ein Elfmeterschießen gilt als Unentschieden.",
   "source": "openfootball/champions-league (gemeinfrei)",
-  "length": 97
+  "length": 90
  },
  {
   "id": "el-tore",

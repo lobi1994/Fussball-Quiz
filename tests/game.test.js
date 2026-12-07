@@ -187,6 +187,15 @@ t("Rangziehung: Abstand zum letzten Rang und andere Zone", () => {
   assert.strictEqual(G.drawRank({ entries: [["A", 5, 1], ["B", 5, 1]] }, null, 1), 1);
 });
 
+t("Namen: keine Doppelgänger bei Vereinen und Spielern", () => {
+  const names = JSON.parse(fs.readFileSync(path.join(__dirname, "../app/data/names.json")));
+  const old = ["Feyenoord", "PSV", "SL Benfica", "Sport Lisboa e Benfica", "Sporting CP", "Sporting Clube de Portugal",
+    "FC Red Bull Salzburg", "GNK Dinamo Zagreb", "PAE Olympiakos SFP", "Olympiakos Piraeus", "Qarabağ FK", "FC Bayern München"];
+  for (const n of old) assert.ok(!names.club.includes(n), "alter Vereinsname: " + n);
+  assert.ok(!names.player.some(n => /\((en|de|fr|it|es)\)$/.test(n)), "Sprach-Markierung im Namen");
+  for (const n of ["Andriy Chevtchenko", "Ji-sung Park", "Ronnie Worm"]) assert.ok(!names.player.includes(n), n);
+});
+
 t("Leben und Ausscheiden", () => {
   let lives = { a: 3, b: 1 };
   lives = G.applyLosses(lives, ["b"]);
@@ -318,7 +327,7 @@ t("Keine Schreibvarianten derselben Person/desselben Vereins im Auswahlfeld", ()
     }
   }
   const names2 = names.club;
-  assert.ok(names2.includes("Galatasaray SK") && !names2.includes("Galatasaray"));
+  assert.ok(names2.includes("Galatasaray Istanbul") && !names2.includes("Galatasaray SK") && !names2.includes("Galatasaray"));
   assert.ok(names.player.includes("Eusébio") && !names.player.includes("Eusebio"));
 });
 

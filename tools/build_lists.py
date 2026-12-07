@@ -645,6 +645,136 @@ def canonicalize(lists):
     return merged
 
 
+# Letzter Schritt für alle Vereinslisten: ein Verein = ein Name, in der im Deutschen üblichen Schreibweise.
+CLUB_NAMES = {
+    'Feyenoord': 'Feyenoord Rotterdam',
+    'PSV': 'PSV Eindhoven',
+    'FC Red Bull Salzburg': 'RB Salzburg',
+    'FC Steaua Bucureşti': 'Steaua Bukarest',
+    'FCSB': 'Steaua Bukarest',
+    'SL Benfica': 'Benfica Lissabon',
+    'Sport Lisboa e Benfica': 'Benfica Lissabon',
+    'Sporting CP': 'Sporting Lissabon',
+    'Sporting Clube de Portugal': 'Sporting Lissabon',
+    'GNK Dinamo Zagreb': 'Dinamo Zagreb',
+    'Olympiakos Piraeus': 'Olympiakos Piräus',
+    'PAE Olympiakos SFP': 'Olympiakos Piräus',
+    'Qarabağ Ağdam FK': 'Qarabağ Ağdam',
+    'Qarabağ FK': 'Qarabağ Ağdam',
+    '1. FC Heidenheim 1846': '1. FC Heidenheim',
+    'VfL Bochum 1848': 'VfL Bochum',
+    'AFC Ajax': 'Ajax Amsterdam',
+    'AC Milan': 'AC Mailand',
+    'ACF Fiorentina': 'AC Florenz',
+    'AS Roma': 'AS Rom',
+    'SSC Napoli': 'SSC Neapel',
+    'Juventus': 'Juventus Turin',
+    'Torino FC': 'FC Turin',
+    'Atalanta': 'Atalanta Bergamo',
+    'Bologna FC': 'FC Bologna',
+    'Sampdoria': 'Sampdoria Genua',
+    'Genoa CFC': 'CFC Genua',
+    'Sassuolo': 'US Sassuolo',
+    'Parma': 'Parma Calcio',
+    'Cagliari Calcio': 'Cagliari',
+    'Udinese Calcio': 'Udinese',
+    'Empoli FC': 'FC Empoli',
+    'Brescia Calcio': 'Brescia',
+    'Benevento Calcio': 'Benevento',
+    'Calcio Catania': 'Catania',
+    'Carpi FC': 'FC Carpi',
+    'Delfino Pescara': 'Pescara',
+    'Frosinone Calcio': 'Frosinone',
+    'Spezia Calcio': 'Spezia',
+    'Como 1907': 'Como',
+    'SPAL 2013 Ferrara': 'SPAL Ferrara',
+    'US Salernitana 1919': 'US Salernitana',
+    'Venezia FC': 'FC Venedig',
+    'AC Pisa 1909': 'AC Pisa',
+    'Athletic Club': 'Athletic Bilbao',
+    'Sevilla FC': 'FC Sevilla',
+    'Valencia CF': 'FC Valencia',
+    'Villarreal CF': 'FC Villarreal',
+    'Getafe CF': 'FC Getafe',
+    'Girona FC': 'FC Girona',
+    'Cádiz CF': 'FC Cádiz',
+    'Córdoba CF': 'FC Córdoba',
+    'Elche CF': 'FC Elche',
+    'Granada CF': 'FC Granada',
+    'Málaga CF': 'FC Málaga',
+    'Levante UD': 'UD Levante',
+    'Lille OSC': 'OSC Lille',
+    'Olympique Lyonnais': 'Olympique Lyon',
+    'Stade Brestois 29': 'Stade Brest',
+    'Stade de Reims': 'Stade Reims',
+    'Angers SCO': 'SCO Angers',
+    'Clermont Foot 63': 'Clermont Foot',
+    'Toulouse FC': 'FC Toulouse',
+    'Le Havre AC': 'AC Le Havre',
+    'Amiens SC': 'SC Amiens',
+    'ESTAC Troyes': 'ES Troyes AC',
+    'Dijon FCO': 'FCO Dijon',
+    'Évian Thonon Gaillard': 'Évian TG',
+    'AS Nancy Lorraine': 'AS Nancy',
+    'Celtic FC': 'Celtic Glasgow',
+    'Rangers FC': 'Glasgow Rangers',
+    'Aberdeen FC': 'FC Aberdeen',
+    'AC Sparta Praha': 'Sparta Prag',
+    'SK Slavia Praha': 'Slavia Prag',
+    'Viktoria Plzeň': 'Viktoria Pilsen',
+    'CSKA Moskva': 'ZSKA Moskau',
+    'Spartak Moskva': 'Spartak Moskau',
+    'Lokomotiv Moskva': 'Lokomotive Moskau',
+    'FK Crvena Zvezda': 'Roter Stern Belgrad',
+    'Partizan': 'Partizan Belgrad',
+    'Dinamo Kiev': 'Dynamo Kiew',
+    'FK Shakhtar Donetsk': 'Schachtar Donezk',
+    'FC København': 'FC Kopenhagen',
+    'Legia Warszawa': 'Legia Warschau',
+    'Club Brugge KV': 'FC Brügge',
+    'Standard Liège': 'Standard Lüttich',
+    'Galatasaray SK': 'Galatasaray Istanbul',
+    'Fenerbahçe': 'Fenerbahçe Istanbul',
+    'Beşiktaş': 'Beşiktaş Istanbul',
+    'FC Basel 1893': 'FC Basel',
+    'BSC Young Boys': 'Young Boys Bern',
+    'Panathinaikos': 'Panathinaikos Athen',
+    'Sporting Braga': 'SC Braga',
+}
+
+
+def unify_clubs(lists):
+    """Wendet CLUB_NAMES an. Stand ein Verein unter zwei Namen in derselben Liste, werden die Werte addiert
+    (die Rohdaten schreiben ihn je nach Saison anders) und die Ränge neu vergeben."""
+    for l in lists:
+        if l["type"] != "club":
+            continue
+        total = collections.Counter()
+        for name, value, _ in l["entries"]:
+            total[CLUB_NAMES.get(name, name)] += value
+        l["entries"] = rank_entries(dict(total))
+
+
+PLAYER_NAMES = {
+    "Andriy Chevtchenko": "Andriy Shevchenko", "Ernst Wilimowski": "Ernst Willimowski", "Ronnie Worm": "Ronald Worm",
+    "Myung-bo Hong": "Hong Myung-bo", "Ji-sung Park": "Park Ji-sung",
+    "Woon-jae Lee": "Lee Woon-jae", "Young-pyo Lee": "Lee Young-pyo",
+}
+
+
+def unify_players(lists):
+    """Entfernt Sprach-Markierungen ("(en)") aus den Quellen und wendet PLAYER_NAMES an."""
+    for l in lists:
+        if l["type"] != "player":
+            continue
+        best = {}
+        for name, value, _ in l["entries"]:
+            name = re.sub(r" \((?:en|de|fr|it|es)\)$", "", name)
+            name = PLAYER_NAMES.get(name, name)
+            best[name] = max(value, best.get(name, 0))      # dieselbe Person zweimal in einer Liste: nicht addieren
+        l["entries"] = rank_entries(best)
+
+
 def main():
     os.makedirs(OUT, exist_ok=True)
     for f in glob.glob(os.path.join(OUT, "*.json")):
@@ -653,6 +783,8 @@ def main():
     # Nachname oder Initiale ("Reus", "A. Kramaric"), das taugt nicht für ein Namensquiz.
     new = (build_wikipedia_lists() + build_worldcup_lists() + build_europa_lists())
     lists = build_club_lists() + [l for l in build_national_lists() + new if accept(l)]
+    unify_clubs(lists)
+    unify_players(lists)
     MERGED.extend(canonicalize(lists))
     index, pool = [], {"club": set(), "nation": set(), "player": set()}
     for l in lists:
