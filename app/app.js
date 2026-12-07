@@ -1,6 +1,6 @@
 /* Oberfläche: Ein Handy wird reihum weitergegeben, Eingaben bleiben verdeckt. */
 (() => {
-  const VERSION = "0.11.0";
+  const VERSION = "0.11.1";
   const BUILD = "__BUILD__";   // wird beim Veröffentlichen durch die Commit-Kennung ersetzt (siehe .github/workflows/pages.yml)
   const buildLabel = BUILD.startsWith("__") ? "lokal" : BUILD;
   const G = window.Game;
@@ -86,6 +86,14 @@
     return S.cache[id];
   }
 
+  /** Zuletzt eingetragene Spielernamen (nur in diesem Browser gespeichert). */
+  const savePlayers = () => { try { localStorage.setItem("rq-players", JSON.stringify(S.cfg.players)); } catch (e) { /* Speicher gesperrt */ } };
+  function loadPlayers() {
+    try {
+      const v = JSON.parse(localStorage.getItem("rq-players"));
+      if (Array.isArray(v) && v.length && v.length <= 8 && v.every(n => typeof n === "string")) S.cfg.players = v.map(n => n.slice(0, 20));
+    } catch (e) { /* ignorieren */ }
+  }
   const namedPlayers = () => S.cfg.players.map(p => p.trim()).filter(Boolean);
   const hasDup = nm => new Set(nm.map(n => n.toLowerCase())).size !== nm.length;
 
@@ -191,6 +199,7 @@
     root.querySelectorAll("input[data-i]").forEach(inp => inp.addEventListener("input", () => {
       const wasSolo = namedPlayers().length === 1;
       c.players[+inp.dataset.i] = inp.value;
+      savePlayers();
       const n2 = namedPlayers(), d = hasDup(n2);
       if ((n2.length === 1) !== wasSolo) { const pos = inp.selectionStart, i = inp.dataset.i; setup(`input[data-i="${i}"]`);
         const again = root.querySelector(`input[data-i="${i}"]`); again.focus(); again.setSelectionRange(pos, pos); return; }
@@ -199,7 +208,7 @@
       root.querySelector("#tenable").disabled = n2.length < 1 || n2.length > 2 || d;
       root.querySelector("#tenable-hint").textContent = n2.length > 2 ? "Tenable geht nur zu zweit oder allein." : "";
     }));
-    root.querySelectorAll("[data-del]").forEach(b => b.onclick = () => { c.players.splice(+b.dataset.del, 1); setup("#add"); });
+    root.querySelectorAll("[data-del]").forEach(b => b.onclick = () => { c.players.splice(+b.dataset.del, 1); savePlayers(); setup("#add"); });
     const add = root.querySelector("#add"); if (add) add.onclick = () => { c.players.push(""); setup(`input[data-i="${c.players.length - 1}"]`); };
     const toggle = (arr, v) => { const i = arr.indexOf(v); i < 0 ? arr.push(v) : arr.splice(i, 1); };
     root.querySelectorAll("[data-mode]").forEach(b => b.onclick = () => { c.mode = b.dataset.mode; setup(`[data-mode="${b.dataset.mode}"]`); });
@@ -354,7 +363,7 @@
     return `<details class="sources"><summary class="muted">Datenschutz</summary>
       <div class="small-text muted">
         <p><strong>Ein-Handy-Modus:</strong> Die App läuft in deinem Browser. Eingaben und Spielstand verlassen dein Gerät nicht.
-        Auf dem Gerät gespeichert werden nur deine Bestenliste (Name, Punkte, Datum, Rundenzahl) und, falls du sie nutzt, ausgeschaltete Fragen. Beides lässt sich in den Browser-Einstellungen löschen, die Bestenliste auch in der App.
+        Auf dem Gerät gespeichert werden nur die zuletzt eingetragenen Spielernamen, deine Bestenliste (Name, Punkte, Datum, Rundenzahl) und, falls du sie nutzt, ausgeschaltete Fragen. Das lässt sich in den Browser-Einstellungen löschen, die Bestenliste auch in der App.
         Es gibt keine Konten, keine Werbung und kein Tracking.</p>
         <p><strong>Hosting:</strong> Die Seite liegt bei GitHub Pages. Beim Aufruf verarbeitet GitHub technisch notwendig deine
         IP-Adresse (siehe Datenschutzerklärung von GitHub).</p>
@@ -620,6 +629,7 @@
       let local = null;
       try { local = JSON.parse(localStorage.getItem("rq-disabled")); } catch (e) { /* ignorieren */ }
       S.disabled = new Set(Array.isArray(local) ? local : server);
+      loadPlayers();
       setup();
       const q = new URLSearchParams(location.search);
       const invite = (q.get("raum") || "").toUpperCase().replace(/[^A-Z]/g, "").slice(0, 4);

@@ -110,7 +110,7 @@ BROTHERS = [
     ("Xhaka", "Granit", "Taulant"), ("Ayew", "André", "Jordan"), ("Higuaín", "Gonzalo", "Federico"),
     ("Ferdinand", "Rio", "Anton"), ("Mac Allister", "Alexis", "Kevin"), ("Donnarumma", "Gianluigi", "Antonio"),
     ("da Silva", "Rafael", "Fábio"), ("Nordahl", "Gunnar", "Knut"), ("Wright-Phillips", "Shaun", "Bradley"),
-    ("Doué", "Désiré", "Guéla"), ("Timber", "Jurriën", "Quinten"),
+    ("Doué", "Désiré", "Guéla"), ("Timber", "Jurriën", "Quinten"), ("Thuram", "Marcus", "Khéphren"),
 ]
 FATHER_SON = [
     ("Maldini", "Cesare", "Paolo"), ("Schmeichel", "Peter", "Kasper"), ("Zidane", "Zinedine", "Luca"),
